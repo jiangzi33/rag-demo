@@ -9,10 +9,10 @@ from app.core.exceptions import BizError, ErrorCode
 from app.db.session import get_db
 from app.models.user import User
 from app.rag.llm import ChatError, get_chat_client
-from app.schemas.document import ChunkOut, DocumentBriefOut, DocumentIn, DocumentOut, ImageOut, SummaryIn
+from app.schemas.document import ChunkOut, DocumentBriefOut, DocumentIn, DocumentOut, ExpandIn, ImageOut, SummaryIn
 from app.schemas.user import Page, Resp
 from app.services import document_service as doc_service
-from app.services import embedding_service, summary_service
+from app.services import embedding_service, expand_service, summary_service
 
 router = APIRouter(prefix="/knowledge-bases/{kb_id}/documents", tags=["文档"])
 
@@ -50,6 +50,23 @@ async def upload_image(
 ):
     url = doc_service.save_image(db, user, kb_id, await file.read())
     return Resp(data=ImageOut(url=url))
+
+
+@router.post("/expand", summary="扩写编辑中文档的选中片段：结合全文由大模型生成（需要写权限，text/event-stream 流式返回）")
+def expand(kb_id: int, body: ExpandIn, user: User = Depends(get_current_user), db: Connection = Depends(get_db)):
+    # 权限和配置的错误在流式响应开始前抛出，按普通接口的 JSON 格式返回
+    expand_service.check_access(db, user, kb_id, body.doc_id)
+    try:
+        client = get_chat_client()
+    except ChatError as e:
+        raise BizError(f"文档扩写暂不可用：{e}", ErrorCode.LLM_UNAVAILABLE, 503)
+    instruction = body.instruction.strip() if body.instruction else None
+    context, truncated = expand_service.build_context(body.content, body.selection)
+    return StreamingResponse(
+        expand_service.stream_expand(client, body.title.strip(), context, truncated, body.selection, instruction or None),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.get("/{doc_id}", response_model=Resp[DocumentOut], summary="文档详情（含正文，需要读权限）")

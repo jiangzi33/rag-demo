@@ -52,6 +52,23 @@ class SummaryIn(BaseModel):
     refresh: bool = Field(False, description="忽略已保存的摘要，重新生成并覆盖")
 
 
+class ExpandIn(BaseModel):
+    """编辑中的文档扩写选中片段：正文为编辑器当前（可能未保存）的 HTML，只用作上下文，不保存、不过滤"""
+    doc_id: int | None = Field(None, description="编辑已有文档时填写（需要文档写权限）；新建文档不填（需要知识库写权限）")
+    title: str = Field("", max_length=128)
+    content: str = Field("", max_length=CONTENT_MAX_LENGTH)
+    selection: str = Field(min_length=1, max_length=4000, description="选中的片段（纯文本）")
+    instruction: str | None = Field(None, max_length=200, description="扩写要求（可选），如“补充一个具体例子”")
+
+    @field_validator("selection")
+    @classmethod
+    def _strip_selection(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("请先选中要扩写的内容")
+        return v
+
+
 class ChunkOut(BaseModel):
     """文档切分块：从检索结果跳转到文档时，用于在正文中定位并高亮"""
     model_config = ConfigDict(from_attributes=True)

@@ -316,6 +316,134 @@ const DocSummary = {
   },
 }
 
+// ---------------- 文档扩写 ----------------
+// 编辑时选中一段内容，结合整篇文档（编辑器中的当前内容，可以未保存）由大模型扩写（流式）。
+// 扩写结果为 Markdown，预览确认后替换原文或插入到原文所在段落之后。
+// 入口为工具栏和选中文字时浮出的工具条上的“AI 扩写”菜单，点击后在编辑器上触发 ai-expand 事件，由编辑页打开面板。
+const EXPAND_MENU_KEY = 'aiExpand'
+const EXPAND_ICON = '<svg viewBox="0 0 1024 1024"><path d="M512 64l96 288 288 96-288 96-96 288-96-288-288-96 288-96z'
+  + 'M832 640l40 120 120 40-120 40-40 120-40-120-120-40 120-40z"/></svg>'
+
+class AiExpandMenu {
+  constructor() {
+    this.title = 'AI 扩写'
+    this.iconSvg = EXPAND_ICON
+    this.tag = 'button'
+  }
+  getValue() { return '' }
+  isActive() { return false }
+  isDisabled(editor) { return !editor.getSelectionText().trim() }
+  exec(editor) {
+    if (!this.isDisabled(editor)) editor.emit('ai-expand')
+  }
+}
+// 菜单全局注册，只能注册一次
+wangEditor.Boot.registerMenu({ key: EXPAND_MENU_KEY, factory: () => new AiExpandMenu() })
+// 选中文字时浮出的工具条：在默认菜单前加上 AI 扩写
+const EXPAND_HOVERBAR_KEYS = [EXPAND_MENU_KEY, '|', 'headerSelect', 'insertLink', 'bulletedList', '|', 'bold', 'through', 'color', 'bgColor', 'clearStyle']
+
+const DocExpand = {
+  // target：{ text } 选中的原文；getDoc() 返回编辑器中当前的 { title, content }
+  props: { kbId: { required: true }, docId: { default: null }, target: { type: Object, required: true }, getDoc: Function },
+  emits: ['apply', 'close'],
+  template: `
+  <div class="doc-expand">
+    <div class="doc-summary-head">
+      <strong>AI 扩写</strong>
+      <span class="muted">结合全文扩写选中的内容</span>
+      <el-button link class="doc-summary-close" @click="close">关闭</el-button>
+    </div>
+    <div class="doc-expand-source muted">{{ target.text }}</div>
+    <div class="doc-summary-input">
+      <el-input v-model="instruction" maxlength="200" clearable placeholder="扩写要求（可选），如“补充一个具体例子”"
+                @keydown.enter.prevent="generate" />
+      <el-button v-if="streaming" @click="stop">停止</el-button>
+      <el-button v-else type="primary" @click="generate">{{ content ? '重新扩写' : '扩写' }}</el-button>
+    </div>
+    <div v-if="status === 'thinking'" class="muted qa-status"><span class="qa-dots"></span>正在结合全文扩写…</div>
+    <el-alert v-if="truncated" type="info" :closable="false" show-icon class="doc-summary-tip"
+              title="文档较长，只参考了选中内容前后的部分" />
+    <div v-if="content" class="qa-answer doc-content doc-expand-result" :class="{ streaming: status === 'streaming' }"
+         v-html="rendered"></div>
+    <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon class="qa-error" />
+    <div v-if="status === 'stopped'" class="muted qa-status">已停止生成</div>
+    <div v-if="content && !streaming" class="doc-expand-actions">
+      <el-button type="primary" @click="$emit('apply', 'replace', content)">替换原文</el-button>
+      <el-button @click="$emit('apply', 'after', content)">插入到下方</el-button>
+      <el-button @click="copy">复制</el-button>
+    </div>
+  </div>`,
+  setup(props, { emit }) {
+    const instruction = ref('')
+    const content = ref('')
+    const truncated = ref(false)
+    const status = ref('')
+    const error = ref('')
+    const streaming = computed(() => ['thinking', 'streaming'].includes(status.value))
+    const rendered = computed(() => DOMPurify.sanitize(marked.parse(content.value)))
+    let controller = null
+
+    const generate = async () => {
+      if (streaming.value) return
+      content.value = error.value = ''
+      truncated.value = false
+      status.value = 'thinking'
+      controller = new AbortController()
+      const { title, content: html } = props.getDoc()
+      const body = {
+        title, content: html, selection: props.target.text,
+        ...(props.docId ? { doc_id: Number(props.docId) } : {}),
+        ...(instruction.value.trim() ? { instruction: instruction.value.trim() } : {}),
+      }
+      try {
+        await streamSse(`/knowledge-bases/${props.kbId}/documents/expand`, body, controller.signal, (e) => {
+          if (e.type === 'context') {
+            truncated.value = e.truncated
+          } else if (e.type === 'delta') {
+            content.value += e.text
+            status.value = 'streaming'
+          } else if (e.type === 'error') {
+            error.value = e.message
+            status.value = 'error'
+          } else if (e.type === 'done') {
+            status.value = 'done'
+          }
+        })
+        if (!['done', 'error'].includes(status.value)) {
+          status.value = 'error'
+          error.value = '连接意外中断，扩写结果可能不完整'
+        }
+      } catch (err) {
+        if (err.name === 'AbortError') {
+          status.value = 'stopped'
+        } else {
+          status.value = 'error'
+          error.value = err.message || '网络异常'
+        }
+      } finally {
+        controller = null
+      }
+    }
+    const stop = () => controller?.abort()
+    const close = () => {
+      stop()
+      emit('close')
+    }
+    const copy = async () => {
+      try {
+        await navigator.clipboard.writeText(content.value)
+        ElMessage.success('已复制')
+      } catch {
+        ElMessage.error('复制失败，请手动选择文字复制')
+      }
+    }
+
+    onMounted(generate)
+    Vue.onBeforeUnmount(stop)
+    return { instruction, content, truncated, status, error, streaming, rendered, generate, stop, close, copy }
+  },
+}
+
 // ---------------- 文档阅读 ----------------
 const DocViewPage = {
   components: { DocBreadcrumb, PermTag, PendingTag, PermissionDrawer, ApplyPermissionDialog, NoAccess, DocSummary },
@@ -447,7 +575,7 @@ const DocViewPage = {
 // ---------------- 文档新建 / 编辑（富文本） ----------------
 // 路由 /kb/:kbId/docs/new 为新建，/kb/:kbId/docs/:docId/edit 为编辑
 const DocEditPage = {
-  components: { DocBreadcrumb, NoAccess },
+  components: { DocBreadcrumb, NoAccess, DocExpand },
   template: `
   <div class="page doc-page">
     <doc-breadcrumb :kb="kb" :current="isNew ? '新建文档' : '编辑文档'" />
@@ -467,6 +595,8 @@ const DocEditPage = {
           <div ref="toolbarEl" class="rich-toolbar"></div>
           <div ref="editorEl" class="rich-body"></div>
         </div>
+        <doc-expand v-if="expandTarget" :key="expandTarget.key" :kb-id="kbId" :doc-id="docId" :target="expandTarget"
+                    :get-doc="currentDoc" @apply="applyExpand" @close="expandTarget = null" />
       </template>
       <!-- 没有写权限：新建需要知识库写权限，编辑需要文档写权限 -->
       <no-access v-else-if="!loading && denied" :target-type="isNew ? 'kb' : 'doc'" :target-id="isNew ? kbId : docId"
@@ -518,6 +648,7 @@ const DocEditPage = {
         mode: 'default',
         config: {
           placeholder: '开始写作：可以设置字体、字号、颜色，粘贴或拖入图片……',
+          hoverbarKeys: { text: { menuKeys: EXPAND_HOVERBAR_KEYS } },
           onChange(ed) {
             form.content = ed.isEmpty() ? '' : ed.getHtml()
             wordCount.value = ed.getText().replace(/\s/g, '').length
@@ -535,8 +666,12 @@ const DocEditPage = {
         editor,
         selector: toolbarEl.value,
         mode: 'default',
-        config: { excludeKeys: ['group-video', 'insertVideo', 'uploadVideo', 'emotion', 'fullScreen'] },
+        config: {
+          excludeKeys: ['group-video', 'insertVideo', 'uploadVideo', 'emotion', 'fullScreen'],
+          insertKeys: { index: 0, keys: [EXPAND_MENU_KEY, '|'] },
+        },
       })
+      editor.on('ai-expand', openExpand)
       // 以编辑器规范化后的 HTML 作为“已保存”基准
       form.content = editor.isEmpty() ? '' : editor.getHtml()
       wordCount.value = editor.getText().replace(/\s/g, '').length
@@ -567,6 +702,39 @@ const DocEditPage = {
       }
       await Vue.nextTick()
       createEditor()
+    }
+
+    // AI 扩写：打开面板时记下选区（面板中操作时编辑器会失去焦点），确认后在原选区替换或插入
+    const expandTarget = ref(null) // { key, text, selection }
+    let expandKey = 0
+    const openExpand = () => {
+      const text = editor.getSelectionText()
+      if (!text.trim()) return
+      expandTarget.value = { key: ++expandKey, text, selection: JSON.parse(JSON.stringify(editor.selection)) }
+    }
+    const currentDoc = () => ({ title: form.title.trim(), content: form.content })
+    const applyExpand = (mode, markdown) => {
+      const { SlateEditor, SlateTransforms, SlatePath, SlateRange } = wangEditor
+      const { selection, text } = expandTarget.value
+      // 打开面板后原文被修改过，记下的选区已对不上
+      let current = null
+      try { current = SlateEditor.string(editor, selection) } catch { /* 选区已不存在 */ }
+      if (current !== text) return ElMessage.warning('原文已修改，请重新选中要扩写的内容')
+      const html = DOMPurify.sanitize(marked.parse(markdown))
+      editor.focus()
+      editor.select(selection)
+      if (mode === 'replace') {
+        editor.deleteFragment()
+      } else {
+        // 在原文所在的顶层段落后插入一个空段落，扩写内容填入其中（空段落会被插入的内容替换）
+        const [, path] = SlateEditor.above(editor, {
+          at: SlateRange.end(selection), match: (n) => SlateEditor.isBlock(editor, n), mode: 'highest',
+        })
+        SlateTransforms.insertNodes(editor, { type: 'paragraph', children: [{ text: '' }] }, { at: SlatePath.next(path), select: true })
+      }
+      editor.dangerouslyInsertHtml(html)
+      expandTarget.value = null
+      ElMessage.success(mode === 'replace' ? '已替换原文' : '已插入到下方')
     }
 
     const save = async () => {
@@ -615,7 +783,7 @@ const DocEditPage = {
 
     return {
       kb, kbId, docId, isNew, loading, ready, denied, current, saving, formRef, toolbarEl, editorEl, form, formRules, wordCount,
-      save, cancel,
+      save, cancel, expandTarget, currentDoc, applyExpand,
     }
   },
 }

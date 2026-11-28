@@ -229,6 +229,16 @@ a { color: #00b96b; text-decoration: none; }
 .doc-summary-input { display: flex; gap: 8px; margin-bottom: 10px; }
 .doc-summary-tip { margin-bottom: 10px; }
 .doc-summary .qa-answer { font-size: 14px; }
+/* AI 扩写面板：浮在编辑器右侧，不遮挡正文的选中位置 */
+.doc-expand { position: fixed; right: 24px; top: 88px; z-index: 2000; width: 440px; max-height: calc(100vh - 112px);
+  overflow-y: auto; padding: 14px 16px; border-radius: 10px; background: #f6fbf8; border: 1px solid #d5efe2;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .12); }
+.doc-expand-source { max-height: 96px; overflow-y: auto; margin-bottom: 10px; padding: 6px 10px; border-left: 3px solid #b7e4cd;
+  background: #fff; font-size: 13px; white-space: pre-wrap; }
+.doc-expand-result { padding: 10px 12px; border-radius: 6px; background: #fff; }
+.doc-expand-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.doc-expand-actions .el-button + .el-button { margin-left: 0; }
+@media (max-width: 600px) { .doc-expand { left: 16px; right: 16px; top: auto; bottom: 16px; width: auto; max-height: 60vh; } }
 .qa-input { display: flex; align-items: flex-end; gap: 10px; padding: 12px; border-radius: 12px; background: #fff;
   border: 1px solid #e4e7e6; }
 .qa-input .el-textarea__inner { box-shadow: none !important; padding: 4px 0; font-size: 14px; }
