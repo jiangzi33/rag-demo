@@ -38,8 +38,20 @@ def init_db() -> None:
                 raise RuntimeError(f"{table} 表不存在，请先执行: mysql -uroot -p < sql/init.sql") from e
         if not is_sqlite:
             _upgrade_permission_unique_key(conn)
-            for table in ("notifications", "invite_links", "document_chunks", "document_summaries"):
+            for table in ("notifications", "invite_links", "document_chunks", "document_summaries", "comments"):
                 _create_table_if_missing(conn, table)
+        _add_column_if_missing(conn, "notifications", "comment_id", "BIGINT UNSIGNED NULL DEFAULT NULL" if not is_sqlite else "INTEGER NULL")
+
+
+def _add_column_if_missing(conn: Connection, table: str, column: str, ddl: str) -> None:
+    """旧库升级：给已存在的表补充新增的列（SQLite 的 CREATE TABLE IF NOT EXISTS 不会改动旧表）。"""
+    if is_sqlite:
+        columns = {row[1] for row in conn.exec_driver_sql(f"PRAGMA table_info({table})")}
+    else:
+        columns = {row[0] for row in conn.execute(text(f"SHOW COLUMNS FROM {table}"))}
+    if column not in columns:
+        conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+        conn.commit()
 
 
 def _upgrade_permission_unique_key(conn: Connection) -> None:

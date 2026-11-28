@@ -1,4 +1,5 @@
-// 站内通知：别人变更了我的权限时收到通知（邀请、审批结果、调整、撤销、知识库转让）。
+// 站内通知：别人变更了我的权限时收到通知（邀请、审批结果、调整、撤销、知识库转让），以及文档被评论、评论被回复。
+// 评论类通知点击后跳转到文档并定位到对应的评论 / 回复（?comment=评论 id）。
 // 顶部铃铛显示未读数并每 30 秒轮询一次，有新通知时右上角弹出提醒。
 // 与 permissions.js 一样在页面组件之前加载，ref / ElMessage 等只能在函数运行时使用。
 
@@ -12,10 +13,18 @@ const NOTICE_TYPE = {
   perm_withdrawn: { title: '请求已撤回', type: 'warning' },
   kb_transferred: { title: '知识库转让', type: 'success' },
   link_joined: { title: '通过链接加入', type: 'success' },
+  doc_commented: { title: '收到新评论', type: 'info' },
+  comment_replied: { title: '收到新回复', type: 'info' },
 }
 
 const noticeStore = Vue.reactive({ unread: 0, lastId: null })
 let noticeTimer = null
+
+// 跳转链接：评论 / 回复类通知定位到文档中的那条评论
+const noticeLink = (n) => {
+  const link = targetLink(n)
+  return link && n.comment_id ? `${link}?comment=${n.comment_id}` : link
+}
 
 const noticeText = (n) => `${n.actor?.nickname || '有人'} ${n.content}`
 
@@ -54,14 +63,14 @@ const stopNotificationPolling = () => {
   Object.assign(noticeStore, { unread: 0, lastId: null })
 }
 
-// 点击通知：标记已读并跳转到相关知识库 / 文档（对象已删除时只标记已读）
+// 点击通知：标记已读并跳转到相关知识库 / 文档，评论类通知定位到评论（对象已删除时由目标页面提示）
 const openNotice = async (n) => {
   if (!n.is_read) {
     n.is_read = true
     noticeStore.unread = Math.max(0, noticeStore.unread - 1)
     api.readNotification(n.id).catch(() => {})
   }
-  const link = targetLink(n)
+  const link = noticeLink(n)
   if (link) router.push(link)
 }
 

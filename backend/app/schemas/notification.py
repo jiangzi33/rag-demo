@@ -15,6 +15,7 @@ class NotificationOut(BaseModel):
     target_type: str | None
     target_id: int | None
     kb_id: int | None
+    comment_id: int | None = None  # 评论类通知：跳转到文档后定位到这条评论
     is_read: bool
     created_at: datetime
 

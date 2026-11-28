@@ -8,7 +8,7 @@ from app.mapper import document_chunk_mapper as chunk_mapper
 from app.mapper import document_mapper
 from app.mapper import document_summary_mapper as summary_mapper
 from app.mapper import knowledge_base_mapper as kb_mapper
-from app.mapper import invite_link_mapper, permission_mapper, user_mapper
+from app.mapper import comment_mapper, invite_link_mapper, permission_mapper, user_mapper
 from app.models.knowledge_base import KnowledgeBase
 from app.models.notification import NotificationType
 from app.models.permission import TargetType
@@ -119,6 +119,7 @@ def delete(conn: Connection, user: User, kb_id: int) -> None:
     invite_link_mapper.delete_by_kb(conn, kb.id)
     chunk_mapper.delete_by_kb_id(conn, kb.id)
     summary_mapper.delete_by_kb_id(conn, kb.id)
+    comment_mapper.delete_by_kb_id(conn, kb.id)
     document_mapper.delete_by_kb_id(conn, kb.id)
     kb_mapper.delete_by_id(conn, kb.id)
     conn.commit()

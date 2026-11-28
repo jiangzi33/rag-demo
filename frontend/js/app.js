@@ -29,7 +29,7 @@ const Layout = {
         </template>
       </el-dropdown>
     </el-header>
-    <el-main><router-view /></el-main>
+    <el-main><router-view :key="$route.path" /></el-main>
   </el-container>`,
   setup() {
     const router = VueRouter.useRouter()

@@ -81,11 +81,12 @@ CREATE TABLE IF NOT EXISTS notifications
     id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     user_id     BIGINT UNSIGNED NOT NULL COMMENT '接收人，关联 users.id',
     actor_id    BIGINT UNSIGNED NOT NULL COMMENT '操作人，关联 users.id',
-    type        VARCHAR(32)     NOT NULL COMMENT '类型：perm_invited / perm_approved / perm_rejected / perm_changed / perm_revoked / perm_withdrawn / kb_transferred / link_joined',
+    type        VARCHAR(32)     NOT NULL COMMENT '类型：perm_invited / perm_approved / perm_rejected / perm_changed / perm_revoked / perm_withdrawn / kb_transferred / link_joined / doc_commented / comment_replied',
     content     VARCHAR(512)    NOT NULL COMMENT '通知内容（发生时生成，不含操作人）',
     target_type VARCHAR(16)     NULL     DEFAULT NULL COMMENT '相关对象类型：kb / doc',
     target_id   BIGINT UNSIGNED NULL     DEFAULT NULL COMMENT '相关对象ID',
     kb_id       BIGINT UNSIGNED NULL     DEFAULT NULL COMMENT '对象所在知识库，前端拼跳转链接用',
+    comment_id  BIGINT UNSIGNED NULL     DEFAULT NULL COMMENT '评论类通知对应的评论ID，前端定位到评论位置用',
     is_read     TINYINT(1)      NOT NULL DEFAULT 0 COMMENT '是否已读',
     created_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '通知时间',
     PRIMARY KEY (id),
@@ -151,3 +152,22 @@ CREATE TABLE IF NOT EXISTS document_summaries
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='文档摘要表（大模型生成结果的缓存，文档变化后重新生成）';
+
+CREATE TABLE IF NOT EXISTS comments
+(
+    id               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    doc_id           BIGINT UNSIGNED NOT NULL COMMENT '所属文档，关联 documents.id',
+    kb_id            BIGINT UNSIGNED NOT NULL COMMENT '所属知识库（冗余，删除知识库时级联删除），关联 knowledge_bases.id',
+    user_id          BIGINT UNSIGNED NOT NULL COMMENT '评论人，关联 users.id',
+    root_id          BIGINT UNSIGNED NULL     DEFAULT NULL COMMENT '所属的顶层评论，NULL 表示本身是顶层评论（对文档或划词的评论）',
+    reply_to_user_id BIGINT UNSIGNED NULL     DEFAULT NULL COMMENT '回复的是谁（回复某条回复时展示“回复 @某人”），关联 users.id',
+    content          TEXT            NOT NULL COMMENT '评论内容（纯文本）',
+    quote            VARCHAR(500)    NULL     DEFAULT NULL COMMENT '划词评论选中的原文，NULL 表示对整篇文档的评论',
+    quote_start      INT UNSIGNED    NULL     DEFAULT NULL COMMENT '选中原文在正文纯文本中的起始位置，前端定位高亮用',
+    created_at       DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '评论时间',
+    PRIMARY KEY (id),
+    KEY idx_doc_root (doc_id, root_id),
+    KEY idx_kb_id (kb_id)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='文档评论表（顶层评论 + 楼中楼回复，支持划词评论）';

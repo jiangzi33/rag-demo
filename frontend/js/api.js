@@ -114,6 +114,10 @@ const api = {
     form.append('file', file)
     return http.post(`/knowledge-bases/${kbId}/documents/import`, form, { timeout: 120000, silent: true })
   },
+  // 评论：body 为 { content, parent_id?（回复）, quote?, quote_start?（划词评论） }
+  listComments: (kbId, docId) => http.get(`/knowledge-bases/${kbId}/documents/${docId}/comments`),
+  createComment: (kbId, docId, body) => http.post(`/knowledge-bases/${kbId}/documents/${docId}/comments`, body),
+  deleteComment: (kbId, docId, id) => http.delete(`/knowledge-bases/${kbId}/documents/${docId}/comments/${id}`),
   // 权限：target_type 为 kb / doc
   invitePermission: (data) => http.post('/permissions/invitations', data),
   applyPermission: (data) => http.post('/permissions/applications', data),

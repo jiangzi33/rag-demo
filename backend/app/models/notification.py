@@ -12,6 +12,8 @@ class NotificationType(StrEnum):
     PERM_WITHDRAWN = "perm_withdrawn"  # 待处理的邀请被撤回 / 申请被删除
     KB_TRANSFERRED = "kb_transferred"  # 知识库被转让给我
     LINK_JOINED = "link_joined"  # 有人通过我生成的邀请链接获得了权限
+    DOC_COMMENTED = "doc_commented"  # 有人评论了我的文档
+    COMMENT_REPLIED = "comment_replied"  # 有人回复了我的评论
 
 
 @dataclass
@@ -29,6 +31,7 @@ class Notification:
     target_type: str | None  # kb / doc，前端拼跳转链接用
     target_id: int | None
     kb_id: int | None  # 对象所在知识库
+    comment_id: int | None  # 评论 / 回复类通知对应的评论，前端据此定位到评论位置
     is_read: bool
     created_at: datetime
 

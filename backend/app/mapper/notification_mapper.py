@@ -5,7 +5,7 @@ from sqlalchemy import Connection, text
 
 from app.models.notification import Notification, NotificationType
 
-BASE_COLUMN_LIST = "id, user_id, actor_id, type, content, target_type, target_id, kb_id, is_read, created_at"
+BASE_COLUMN_LIST = "id, user_id, actor_id, type, content, target_type, target_id, kb_id, comment_id, is_read, created_at"
 
 
 def _build_where(user_id: int, unread_only: bool) -> tuple[str, dict]:
@@ -38,15 +38,16 @@ def select_page_by_user(conn: Connection, user_id: int, unread_only: bool, offse
 
 def insert(
     conn: Connection, user_id: int, actor_id: int, type: NotificationType, content: str,
-    target_type: str | None, target_id: int | None, kb_id: int | None,
+    target_type: str | None, target_id: int | None, kb_id: int | None, comment_id: int | None = None,
 ) -> int:
     sql = """
-        INSERT INTO notifications (user_id, actor_id, type, content, target_type, target_id, kb_id)
-        VALUES (:user_id, :actor_id, :type, :content, :target_type, :target_id, :kb_id)
+        INSERT INTO notifications (user_id, actor_id, type, content, target_type, target_id, kb_id, comment_id)
+        VALUES (:user_id, :actor_id, :type, :content, :target_type, :target_id, :kb_id, :comment_id)
     """
     params = {
         "user_id": user_id, "actor_id": actor_id, "type": type.value, "content": content,
         "target_type": target_type, "target_id": target_id, "kb_id": kb_id,
+        "comment_id": comment_id,
     }
     return conn.execute(text(sql), params).lastrowid
 

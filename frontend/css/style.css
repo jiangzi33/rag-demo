@@ -253,3 +253,47 @@ a { color: #00b96b; text-decoration: none; }
   .qa-kb-select { width: 100%; order: 3; }
   .qa-bubble { max-width: calc(100% - 42px); }
 }
+
+/* 文档评论区：整篇评论、划词评论、回复 */
+.doc-comments-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 14px; }
+.doc-comments-head strong { font-size: 16px; }
+.doc-comments-tip { margin-left: auto; }
+.comment-editor { display: flex; gap: 12px; margin-bottom: 20px; }
+.comment-editor-main { flex: 1; min-width: 0; }
+.comment-editor-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.comment-editor-actions .el-button + .el-button { margin-left: 0; }
+.comment-thread { padding: 14px 10px; border-top: 1px solid #f0f2f1; border-radius: 6px; transition: background .3s; scroll-margin: 80px; }
+.comment-thread.active { background: #f6fbf8; }
+.comment-item { display: flex; gap: 12px; }
+.comment-item.reply { gap: 8px; padding-top: 10px; scroll-margin: 80px; }
+/* 从通知跳转过来定位到的评论：短暂闪烁 */
+.comment-item.flash { animation: comment-flash 2.4s ease-out; border-radius: 6px; }
+@keyframes comment-flash { 0%, 40% { background: #fff1c2; box-shadow: 0 0 0 6px #fff1c2; } 100% { background: transparent; box-shadow: 0 0 0 6px transparent; } }
+.comment-body { flex: 1; min-width: 0; }
+.comment-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 13px; }
+.comment-author { font-weight: 500; }
+.comment-text { margin-top: 4px; font-size: 14px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
+.comment-ops { margin-top: 2px; }
+.comment-ops .el-button { padding: 0; color: #8a8f8d; }
+.comment-ops .el-button:hover { color: #00a35e; }
+.comment-replies { margin-top: 6px; padding: 0 12px 10px; border-radius: 6px; background: #f7f8f8; }
+.comment-reply-box { margin-top: 10px; }
+.comment-quote { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 4px 10px; border-left: 3px solid #f5c242;
+  background: #fffaf0; color: #6b716f; font-size: 13px; cursor: pointer; border-radius: 0 4px 4px 0; }
+.comment-quote-text { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+  white-space: pre-wrap; word-break: break-word; }
+.comment-quote.lost { border-left-color: #d0d5d3; background: #f7f8f8; cursor: default; }
+.comment-quote.lost .comment-quote-text { text-decoration: line-through; }
+.comment-quote-lost { flex: none; font-size: 12px; color: #a0a5a3; }
+.comment-sel-tip { position: absolute; z-index: 2100; display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px;
+  border-radius: 6px; background: #1f2321; color: #fff; font-size: 13px; cursor: pointer; box-shadow: 0 4px 12px rgba(0, 0, 0, .18);
+  user-select: none; }
+.comment-sel-tip:hover { background: #00a35e; }
+.comment-composer { position: absolute; z-index: 2100; width: 360px; max-width: calc(100vw - 16px); padding: 12px; border-radius: 10px;
+  background: #fff; border: 1px solid #e4e7e6; box-shadow: 0 8px 24px rgba(0, 0, 0, .12); box-sizing: border-box; }
+.comment-composer .comment-quote { margin: 0 0 10px; cursor: default; }
+::highlight(comment-quote) { background-color: #fff1c2; text-decoration: underline 2px #f5c242; }
+::highlight(comment-active) { background-color: #ffd666; }
+@media (max-width: 640px) {
+  .doc-comments-tip { display: none; }
+}

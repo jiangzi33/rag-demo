@@ -500,7 +500,7 @@ const exportDoc = async (kbId, doc, format) => {
 
 // ---------------- 文档阅读 ----------------
 const DocViewPage = {
-  components: { DocBreadcrumb, PermTag, PendingTag, PermissionDrawer, ApplyPermissionDialog, NoAccess, DocSummary },
+  components: { DocBreadcrumb, PermTag, PendingTag, PermissionDrawer, ApplyPermissionDialog, NoAccess, DocSummary, DocComments },
   template: `
   <div class="page doc-page">
     <doc-breadcrumb :kb="kb" :current="doc?.title || '文档'" />
@@ -511,6 +511,7 @@ const DocViewPage = {
           <div class="doc-actions">
             <el-button v-if="can('write')" type="primary" @click="$router.push(kbPath + '/docs/' + doc.id + '/edit')">编辑</el-button>
             <el-button v-if="!empty" :disabled="summarizing" @click="summarizing = true">AI 摘要</el-button>
+            <el-button @click="scrollToComments">评论<template v-if="commentCount"> {{ commentCount }}</template></el-button>
             <el-dropdown trigger="click" :disabled="exporting" @command="onExport">
               <el-button :loading="exporting">导出</el-button>
               <template #dropdown>
@@ -548,6 +549,9 @@ const DocViewPage = {
         <el-empty v-else description="这篇文档还没有内容" :image-size="80">
           <el-button v-if="can('write')" @click="$router.push(kbPath + '/docs/' + doc.id + '/edit')">开始编辑</el-button>
         </el-empty>
+        <el-divider />
+        <doc-comments ref="commentsEl" :kb-id="kbId" :doc-id="doc.id" :content-el="contentEl" :content-key="doc.updated_at"
+                      :focus-id="focusComment" @count="commentCount = $event" />
       </template>
       <!-- 文档存在但没有读权限（403）时显示申请入口；不存在（404）时只提示 -->
       <no-access v-else-if="!loading" target-type="doc" :target-id="docId" :forbidden="forbidden" need="read"
@@ -585,6 +589,11 @@ const DocViewPage = {
       }
     }
     const can = (need) => hasPerm(doc.value?.my_permission, need)
+
+    const commentsEl = ref(null)
+    const commentCount = ref(0)
+    const focusComment = computed(() => Number(route.query.comment) || null) // 从通知跳转：定位到该评论
+    const scrollToComments = () => commentsEl.value?.$el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 
     // 检索结果定位：?chunk=切分块 id
     const contentEl = ref(null)
@@ -639,7 +648,7 @@ const DocViewPage = {
     return {
       PERMISSION_TYPE_LABEL, EXPORT_FORMATS, exporting, onExport,
       kb, doc, kbId, docId, loading, forbidden, html, empty, kbPath, members, applying, summarizing,
-      can, canDeleteDoc, remove, formatTime, contentEl, chunkNotice, clearChunk,
+      can, canDeleteDoc, remove, formatTime, contentEl, chunkNotice, clearChunk, commentsEl, commentCount, scrollToComments, focusComment,
     }
   },
 }

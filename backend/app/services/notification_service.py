@@ -19,10 +19,11 @@ from app.schemas.user import UserBriefOut
 def notify(
     conn: Connection, user_id: int, actor: User, type: NotificationType, content: str,
     target_type: str | None = None, target_id: int | None = None, kb_id: int | None = None,
+    comment_id: int | None = None,
 ) -> None:
     if user_id == actor.id:
         return
-    notification_mapper.insert(conn, user_id, actor.id, type, content, target_type, target_id, kb_id)
+    notification_mapper.insert(conn, user_id, actor.id, type, content, target_type, target_id, kb_id, comment_id)
 
 
 def _to_out(conn: Connection, items: list[Notification]) -> list[NotificationOut]:

@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS notifications
     target_type VARCHAR(16)  NULL,
     target_id   INTEGER      NULL,
     kb_id       INTEGER      NULL,
+    comment_id  INTEGER      NULL,
     is_read     TINYINT      NOT NULL DEFAULT 0,
     created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -120,3 +121,20 @@ CREATE TABLE IF NOT EXISTS document_summaries
 );
 
 CREATE INDEX IF NOT EXISTS idx_summary_kb_id ON document_summaries (kb_id);
+
+CREATE TABLE IF NOT EXISTS comments
+(
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    doc_id           INTEGER      NOT NULL,
+    kb_id            INTEGER      NOT NULL,
+    user_id          INTEGER      NOT NULL,
+    root_id          INTEGER      NULL,
+    reply_to_user_id INTEGER      NULL,
+    content          TEXT         NOT NULL,
+    quote            VARCHAR(500) NULL,
+    quote_start      INTEGER      NULL,
+    created_at       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_comment_doc ON comments (doc_id, root_id);
+CREATE INDEX IF NOT EXISTS idx_comment_kb ON comments (kb_id);

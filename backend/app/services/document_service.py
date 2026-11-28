@@ -11,7 +11,7 @@ from app.mapper import document_chunk_mapper as chunk_mapper
 from app.mapper import document_mapper
 from app.mapper import document_summary_mapper as summary_mapper
 from app.mapper import knowledge_base_mapper as kb_mapper
-from app.mapper import invite_link_mapper, permission_mapper, user_mapper
+from app.mapper import comment_mapper, invite_link_mapper, permission_mapper, user_mapper
 from app.models.document import Document
 from app.models.document_chunk import DocumentChunk
 from app.models.permission import TargetType
@@ -102,6 +102,7 @@ def delete(conn: Connection, user: User, kb_id: int, doc_id: int) -> None:
     invite_link_mapper.delete_by_target(conn, TargetType.DOC, doc.id)
     chunk_mapper.delete_by_doc_id(conn, doc.id)
     summary_mapper.delete_by_doc_id(conn, doc.id)
+    comment_mapper.delete_by_doc_id(conn, doc.id)
     document_mapper.delete_by_id(conn, doc.id)
     kb_mapper.touch(conn, kb_id)
     conn.commit()
