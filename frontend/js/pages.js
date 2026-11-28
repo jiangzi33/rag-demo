@@ -483,8 +483,99 @@ const KbListPage = {
 
 // ---------------- 知识库详情（含文档列表） ----------------
 // 文档只能在知识库内创建和浏览，没有独立的文档入口
+// 导入外部文件为文档：可一次选择多个文件，逐个上传，每个文件生成一篇文档（标题为文件名）
+// 与后端 import_service.SUPPORTED_EXTENSIONS / IMPORT_MAX_BYTES 保持一致
+const IMPORT_ACCEPT = '.docx,.md,.markdown,.txt,.html,.htm,.pdf'
+const IMPORT_MAX_BYTES = 20 * 1024 * 1024
+const IMPORT_STATUS = {
+  waiting: { text: '等待导入', type: 'info' },
+  uploading: { text: '导入中', type: 'primary' },
+  done: { text: '已导入', type: 'success' },
+  failed: { text: '失败', type: 'danger' },
+}
+
+const DocImportDialog = {
+  props: { modelValue: Boolean, kbId: { required: true } },
+  emits: ['update:modelValue', 'imported'],
+  template: `
+  <el-dialog :model-value="modelValue" title="导入文档" width="560px" :close-on-click-modal="!running"
+             :close-on-press-escape="!running" :show-close="!running" @update:model-value="$emit('update:modelValue', $event)"
+             @closed="reset">
+    <el-upload drag multiple :auto-upload="false" :show-file-list="false" :accept="IMPORT_ACCEPT" :disabled="running"
+               :on-change="add">
+      <div class="el-upload__text">把文件拖到这里，或<em>点击选择</em></div>
+      <template #tip>
+        <div class="el-upload__tip">
+          支持 Word（.docx）、Markdown、纯文本、网页（.html）和 PDF，单个文件不超过 20MB；每个文件导入为一篇文档，标题为文件名。
+          PDF 只导入文字，扫描件无法导入。
+        </div>
+      </template>
+    </el-upload>
+    <div v-if="items.length" class="import-list">
+      <div v-for="(item, i) in items" :key="item.uid" class="import-item">
+        <span class="import-name" :title="item.file.name">{{ item.file.name }}</span>
+        <el-tag :type="IMPORT_STATUS[item.status].type" size="small">{{ IMPORT_STATUS[item.status].text }}</el-tag>
+        <router-link v-if="item.doc" :to="'/kb/' + kbId + '/docs/' + item.doc.id" @click="$emit('update:modelValue', false)">
+          查看
+        </router-link>
+        <el-button v-else-if="item.status === 'waiting'" link type="danger" :disabled="running" @click="items.splice(i, 1)">
+          移除
+        </el-button>
+        <div v-if="item.error" class="import-error">{{ item.error }}</div>
+      </div>
+    </div>
+    <template #footer>
+      <el-button :disabled="running" @click="$emit('update:modelValue', false)">{{ finished ? '完成' : '取消' }}</el-button>
+      <el-button type="primary" :loading="running" :disabled="!pending" @click="start">
+        {{ pending ? '导入 ' + pending + ' 个文件' : '导入' }}
+      </el-button>
+    </template>
+  </el-dialog>`,
+  setup(props, { emit }) {
+    const items = ref([]) // { uid, file, status, error, doc }
+    const running = ref(false)
+    const pending = computed(() => items.value.filter((i) => i.status === 'waiting').length)
+    const finished = computed(() => items.value.some((i) => i.status === 'done' || i.status === 'failed'))
+
+    const add = (uploadFile) => {
+      const file = uploadFile.raw
+      const ext = file.name.includes('.') ? '.' + file.name.split('.').pop().toLowerCase() : ''
+      let error = ''
+      if (ext === '.doc') error = '暂不支持 .doc 格式，请在 Word 中另存为 .docx 后导入'
+      else if (!IMPORT_ACCEPT.split(',').includes(ext)) error = '不支持的文件格式'
+      else if (file.size > IMPORT_MAX_BYTES) error = '文件不能超过 20MB'
+      items.value.push({ uid: uploadFile.uid, file, status: error ? 'failed' : 'waiting', error, doc: null })
+    }
+
+    // 逐个上传，避免同时解析多个大文件；单个失败不影响其余文件
+    const start = async () => {
+      running.value = true
+      let imported = 0
+      for (const item of items.value) {
+        if (item.status !== 'waiting') continue
+        item.status = 'uploading'
+        try {
+          item.doc = await api.importDoc(props.kbId, item.file)
+          item.status = 'done'
+          imported += 1
+        } catch (e) {
+          item.status = 'failed'
+          item.error = e.message
+        }
+      }
+      running.value = false
+      if (imported) {
+        ElMessage.success(`已导入 ${imported} 篇文档`)
+        emit('imported')
+      }
+    }
+    const reset = () => { items.value = [] }
+    return { IMPORT_ACCEPT, IMPORT_STATUS, items, running, pending, finished, add, start, reset }
+  },
+}
+
 const KbDetailPage = {
-  components: { KbFormDialog, PermTag, PendingTag, PermissionDrawer, ApplyPermissionDialog, NoAccess },
+  components: { KbFormDialog, PermTag, PendingTag, PermissionDrawer, ApplyPermissionDialog, NoAccess, DocImportDialog },
   template: `
   <div class="page">
     <el-page-header @back="$router.push('/kb')" class="kb-header">
@@ -528,11 +619,13 @@ const KbDetailPage = {
         <h3 class="section-title">文档 <span class="muted">{{ docTotal }}</span></h3>
         <el-input v-model="docQuery.keyword" placeholder="搜索文档标题" clearable class="kb-search"
                   @keyup.enter="searchDocs" @clear="searchDocs" />
+        <el-button v-if="can('write')" @click="importing = true">导入文档</el-button>
         <el-button v-if="can('write')" type="primary" @click="$router.push(docBase + '/new')">+ 新建文档</el-button>
       </div>
 
       <el-empty v-if="!docLoading && !docs.length" :description="docQuery.keyword ? '没有匹配的文档' : '这个知识库还没有文档'">
         <el-button v-if="!docQuery.keyword && can('write')" type="primary" @click="$router.push(docBase + '/new')">写第一篇文档</el-button>
+        <el-button v-if="!docQuery.keyword && can('write')" @click="importing = true">导入已有文档</el-button>
       </el-empty>
       <el-table v-else :data="docs" v-loading="docLoading" @row-click="openDoc" row-class-name="clickable-row">
         <el-table-column label="标题" min-width="220">
@@ -581,6 +674,7 @@ const KbDetailPage = {
     </el-card>
 
     <kb-form-dialog v-model="editing" :kb="kb" @saved="(v) => (kb = v)" />
+    <doc-import-dialog v-model="importing" :kb-id="kbId" @imported="loadDocs" />
     <permission-drawer v-model="members.visible" :target-type="members.targetType" :target-id="members.targetId"
                        :target-name="members.targetName" />
     <apply-permission-dialog v-if="kb" v-model="applying" target-type="kb" :target-id="kb.id" :target-name="kb.name"
@@ -596,6 +690,7 @@ const KbDetailPage = {
     const kb = ref(null)
     const loading = ref(false)
     const editing = ref(false)
+    const importing = ref(false)
     const isNarrow = window.innerWidth < 768
 
     const docs = ref([])
@@ -657,7 +752,7 @@ const KbDetailPage = {
 
     onMounted(load)
     return {
-      kb, kbId, loading, editing, isNarrow, docBase, docs, docTotal, docLoading, docQuery, applying, members, docApply,
+      kb, kbId, loading, editing, importing, isNarrow, docBase, docs, docTotal, docLoading, docQuery, applying, members, docApply,
       loadDocs, searchDocs, remove, removeDoc, can, openMembers, openApply, openDoc, hasPerm, canDeleteDoc, formatTime,
       PERMISSION_TYPE_LABEL,
     }

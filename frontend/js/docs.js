@@ -444,6 +444,60 @@ const DocExpand = {
   },
 }
 
+// ---------------- 文档导出 ----------------
+// Word / Markdown / HTML 由后端转换后下载；PDF 用后端导出的 HTML（图片已内嵌）在隐藏的 iframe 中调用浏览器打印，
+// 在打印对话框中选择“另存为 PDF”
+const EXPORT_FORMATS = [
+  { value: 'docx', label: 'Word（.docx）' },
+  { value: 'md', label: 'Markdown（.md）' },
+  { value: 'html', label: '网页（.html）' },
+  { value: 'pdf', label: 'PDF（打印另存为）' },
+]
+
+const printHtml = (html, title) => new Promise((resolve) => {
+  const iframe = document.createElement('iframe')
+  iframe.style.cssText = 'position: fixed; width: 0; height: 0; border: 0; visibility: hidden;'
+  iframe.onload = () => {
+    // Chrome 用顶层页面的标题作为 PDF 的默认文件名，打印期间临时换成文档标题
+    const pageTitle = document.title
+    document.title = title
+    let finished = false
+    const done = () => {
+      if (finished) return
+      finished = true
+      document.title = pageTitle
+      iframe.remove()
+      resolve()
+    }
+    const win = iframe.contentWindow
+    win.addEventListener('afterprint', () => setTimeout(done, 100))
+    // 等图片解码完成再打印，否则 PDF 中图片可能是空白
+    Promise.all([...win.document.images].map((img) => img.decode().catch(() => null))).then(() => {
+      win.focus()
+      const start = Date.now()
+      win.print()
+      // Chrome / Safari 的 print() 会阻塞到打印对话框关闭；有的浏览器在 iframe 中不触发 afterprint，阻塞返回后直接清理
+      if (Date.now() - start > 500) done()
+    })
+  }
+  iframe.srcdoc = html
+  document.body.appendChild(iframe)
+})
+
+const exportDoc = async (kbId, doc, format) => {
+  try {
+    if (format === 'pdf') {
+      const { blob } = await api.exportDoc(kbId, doc.id, 'html')
+      await printHtml(await blob.text(), doc.title)
+    } else {
+      const { blob, filename } = await api.exportDoc(kbId, doc.id, format)
+      saveBlob(blob, filename)
+    }
+  } catch (e) {
+    ElMessage.error(e.message || '导出失败')
+  }
+}
+
 // ---------------- 文档阅读 ----------------
 const DocViewPage = {
   components: { DocBreadcrumb, PermTag, PendingTag, PermissionDrawer, ApplyPermissionDialog, NoAccess, DocSummary },
@@ -457,6 +511,14 @@ const DocViewPage = {
           <div class="doc-actions">
             <el-button v-if="can('write')" type="primary" @click="$router.push(kbPath + '/docs/' + doc.id + '/edit')">编辑</el-button>
             <el-button v-if="!empty" :disabled="summarizing" @click="summarizing = true">AI 摘要</el-button>
+            <el-dropdown trigger="click" :disabled="exporting" @command="onExport">
+              <el-button :loading="exporting">导出</el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item v-for="f in EXPORT_FORMATS" :key="f.value" :command="f.value">{{ f.label }}</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
             <el-button v-if="can('manage')" @click="members = true">权限</el-button>
             <el-button v-if="!can('manage') && doc.pending_permission" disabled>
               {{ PERMISSION_TYPE_LABEL[doc.pending_permission] }}权限审批中
@@ -513,6 +575,15 @@ const DocViewPage = {
     const members = ref(false)
     const applying = ref(false)
     const summarizing = ref(false)
+    const exporting = ref(false)
+    const onExport = async (format) => {
+      exporting.value = true
+      try {
+        await exportDoc(kbId, doc.value, format)
+      } finally {
+        exporting.value = false
+      }
+    }
     const can = (need) => hasPerm(doc.value?.my_permission, need)
 
     // 检索结果定位：?chunk=切分块 id
@@ -566,7 +637,8 @@ const DocViewPage = {
 
     onMounted(load)
     return {
-      PERMISSION_TYPE_LABEL, kb, doc, kbId, docId, loading, forbidden, html, empty, kbPath, members, applying, summarizing,
+      PERMISSION_TYPE_LABEL, EXPORT_FORMATS, exporting, onExport,
+      kb, doc, kbId, docId, loading, forbidden, html, empty, kbPath, members, applying, summarizing,
       can, canDeleteDoc, remove, formatTime, contentEl, chunkNotice, clearChunk,
     }
   },

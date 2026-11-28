@@ -1,10 +1,13 @@
 from functools import partial
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, UploadFile
-from fastapi.responses import StreamingResponse
+from typing import Literal
+
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, Request, UploadFile
+from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import Connection
 
 from app.api.deps import get_current_user
+from app.core.config import settings
 from app.core.exceptions import BizError, ErrorCode
 from app.db.session import get_db
 from app.models.user import User
@@ -12,7 +15,7 @@ from app.rag.llm import ChatError, get_chat_client
 from app.schemas.document import ChunkOut, DocumentBriefOut, DocumentIn, DocumentOut, ExpandIn, ImageOut, SummaryIn
 from app.schemas.user import Page, Resp
 from app.services import document_service as doc_service
-from app.services import embedding_service, expand_service, summary_service
+from app.services import embedding_service, expand_service, export_service, import_service, summary_service
 
 router = APIRouter(prefix="/knowledge-bases/{kb_id}/documents", tags=["文档"])
 
@@ -52,6 +55,22 @@ async def upload_image(
     return Resp(data=ImageOut(url=url))
 
 
+@router.post("/import", response_model=Resp[DocumentOut], summary="导入外部文件为新文档（docx/md/txt/html/pdf，需要知识库写权限）")
+def import_doc(
+    kb_id: int,
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    title: str | None = Form(None, max_length=128, description="不填使用文件名"),
+    user: User = Depends(get_current_user),
+    db: Connection = Depends(get_db),
+):
+    # 同步接口（在线程池中执行）：解析大文件比较耗时，不阻塞事件循环；多读 1 字节用于判断是否超过大小限制
+    data = file.file.read(settings.IMPORT_MAX_BYTES + 1)
+    doc, level = import_service.import_file(db, user, kb_id, file.filename or "", data, title)
+    background_tasks.add_task(embedding_service.embed_document, doc.id)
+    return Resp(data=doc_service.to_out(db, user, doc, level))
+
+
 @router.post("/expand", summary="扩写编辑中文档的选中片段：结合全文由大模型生成（需要写权限，text/event-stream 流式返回）")
 def expand(kb_id: int, body: ExpandIn, user: User = Depends(get_current_user), db: Connection = Depends(get_db)):
     # 权限和配置的错误在流式响应开始前抛出，按普通接口的 JSON 格式返回
@@ -73,6 +92,20 @@ def expand(kb_id: int, body: ExpandIn, user: User = Depends(get_current_user), d
 def detail(kb_id: int, doc_id: int, user: User = Depends(get_current_user), db: Connection = Depends(get_db)):
     doc, level = doc_service.get_readable(db, user, kb_id, doc_id)
     return Resp(data=doc_service.to_out(db, user, doc, level))
+
+
+@router.get("/{doc_id}/export", summary="导出文档为 Word / Markdown / HTML 文件（需要读权限）")
+def export(
+    kb_id: int,
+    doc_id: int,
+    request: Request,
+    format: Literal["docx", "md", "html"] = Query("docx", description="docx：Word；md：Markdown；html：网页（打印 PDF 也用它）"),
+    user: User = Depends(get_current_user),
+    db: Connection = Depends(get_db),
+):
+    doc, _ = doc_service.get_readable(db, user, kb_id, doc_id)
+    data, media_type, name = export_service.export(doc, format, str(request.base_url))
+    return Response(data, media_type=media_type, headers={"Content-Disposition": export_service.content_disposition(name)})
 
 
 @router.get("/{doc_id}/chunks/{chunk_id}", response_model=Resp[ChunkOut], summary="文档的一个切分块（检索结果定位用，需要读权限）")

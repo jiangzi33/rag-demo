@@ -42,6 +42,37 @@ http.interceptors.response.use(
   },
 )
 
+// 下载文件：axios 拦截器只处理 JSON 响应，文件用 fetch 读取，登录态和错误处理与拦截器保持一致
+const fetchFile = async (path) => {
+  const res = await fetch(`/api${path}`, { headers: { Authorization: `Bearer ${auth.token}` } })
+  if (!res.ok) {
+    const body = await res.json().catch(() => null)
+    if (res.status === 401 && auth.token) {
+      if (typeof stopNotificationPolling === 'function') stopNotificationPolling()
+      auth.logout()
+      window.location.hash = '#/login'
+    }
+    throw new Error(body?.message || `请求失败（${res.status}）`)
+  }
+  // 文件名取自 Content-Disposition 的 filename*（UTF-8 编码，支持中文）
+  const disposition = res.headers.get('Content-Disposition') || ''
+  const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i)
+  const plain = disposition.match(/filename="([^"]+)"/i)
+  const filename = encoded ? decodeURIComponent(encoded[1]) : plain?.[1] || 'download'
+  return { blob: await res.blob(), filename }
+}
+
+const saveBlob = (blob, filename) => {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 const api = {
   register: (data) => http.post('/auth/register', data),
   login: (data) => http.post('/auth/login', data),
@@ -74,6 +105,14 @@ const api = {
     const form = new FormData()
     form.append('file', file)
     return http.post(`/knowledge-bases/${kbId}/documents/images`, form, { timeout: 60000 })
+  },
+  // 导出文档：format 为 docx / md / html，返回 { blob, filename }
+  exportDoc: (kbId, id, format) => fetchFile(`/knowledge-bases/${kbId}/documents/${id}/export?format=${format}`),
+  // 导入外部文件为新文档；错误由导入对话框逐个文件展示，不弹出提示
+  importDoc: (kbId, file) => {
+    const form = new FormData()
+    form.append('file', file)
+    return http.post(`/knowledge-bases/${kbId}/documents/import`, form, { timeout: 120000, silent: true })
   },
   // 权限：target_type 为 kb / doc
   invitePermission: (data) => http.post('/permissions/invitations', data),
