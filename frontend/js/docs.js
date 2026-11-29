@@ -498,13 +498,124 @@ const exportDoc = async (kbId, doc, format) => {
   }
 }
 
-// ---------------- 文档阅读 ----------------
-const DocViewPage = {
-  components: { DocBreadcrumb, PermTag, PendingTag, PermissionDrawer, ApplyPermissionDialog, NoAccess, DocSummary, DocComments },
+// ---------------- 文档大纲 ----------------
+// 正文右侧：按正文中的标题（h1~h6）生成层级大纲，点击滚动到对应标题；滚动正文时高亮当前所在章节。
+// 层级按文档中实际出现的最高级标题对齐（如全文只用 h2/h3，h2 就是第一级）。
+const OUTLINE_OFFSET = 80 // 标题滚动到距视口顶部这么远的位置，也用于判断“当前章节”
+// 与左侧文档目录一样可收起为竖条，状态记在本地
+const DOC_OUTLINE_COLLAPSED_KEY = 'docOutlineCollapsed'
+const readOutlineCollapsed = () => {
+  try {
+    return localStorage.getItem(DOC_OUTLINE_COLLAPSED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+const DocOutline = {
+  props: {
+    contentEl: { type: Object, default: null },
+    contentKey: { type: String, default: '' }, // 正文变化时重新生成
+  },
   template: `
-  <div class="page doc-page">
+  <aside v-if="items.length" class="doc-outline" :class="{ collapsed }">
+    <div v-if="collapsed" class="doc-nav-rail" title="展开大纲" @click="toggle">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M8 12h12M12 18h8"/></svg>
+      <span class="doc-nav-rail-text">大纲</span>
+    </div>
+    <div v-else class="doc-outline-head">
+      <span>大纲</span>
+      <span class="doc-nav-btn" title="收起大纲" @click="toggle">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
+      </span>
+    </div>
+    <nav v-if="!collapsed" ref="listEl" class="doc-outline-list">
+      <a v-for="(h, i) in items" :key="i" class="doc-outline-item" :class="{ active: i === activeIndex }"
+         :style="{ paddingLeft: 10 + h.depth * 14 + 'px' }" :data-index="i" :title="h.text" @click.prevent="go(i)">
+        {{ h.text }}
+      </a>
+    </nav>
+  </aside>`,
+  setup(props) {
+    const items = ref([]) // { el, text, depth }
+    const activeIndex = ref(-1)
+    const collapsed = ref(readOutlineCollapsed())
+    const listEl = ref(null)
+    const toggle = () => {
+      collapsed.value = !collapsed.value
+      try { localStorage.setItem(DOC_OUTLINE_COLLAPSED_KEY, collapsed.value ? '1' : '0') } catch { /* 无痕模式等 */ }
+      if (!collapsed.value) {
+        activeIndex.value = -1 // 展开后重新定位高亮项
+        Vue.nextTick(spy)
+      }
+    }
+
+    const build = () => {
+      const root = props.contentEl
+      const heads = root ? [...root.querySelectorAll(CHUNK_HEADINGS)].filter((el) => el.textContent.trim()) : []
+      const top = Math.min(...heads.map((el) => Number(el.tagName[1])))
+      items.value = heads.map((el) => ({ el, text: el.textContent.trim(), depth: Number(el.tagName[1]) - top }))
+      spy()
+    }
+    Vue.watch([() => props.contentEl, () => props.contentKey], () => Vue.nextTick(build), { immediate: true })
+
+    // 当前章节：最后一个已滚过视口顶部（含偏移）的标题
+    const spy = () => {
+      let idx = -1
+      items.value.forEach((h, i) => {
+        if (h.el.getBoundingClientRect().top <= OUTLINE_OFFSET + 1) idx = i
+      })
+      // 滚动到底部时，最后几个标题可能永远到不了顶部：直接选最后一个
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2 && items.value.length) {
+        const last = items.value.length - 1
+        if (items.value[last].el.getBoundingClientRect().top < window.innerHeight) idx = last
+      }
+      if (idx === activeIndex.value) return
+      activeIndex.value = idx
+      // 大纲很长时让高亮项保持可见
+      Vue.nextTick(() => listEl.value?.querySelector(`[data-index="${idx}"]`)?.scrollIntoView({ block: 'nearest' }))
+    }
+    let ticking = false
+    const onScroll = () => {
+      if (ticking) return
+      ticking = true
+      requestAnimationFrame(() => { ticking = false; spy() })
+    }
+
+    let flashTimer = null
+    const go = (i) => {
+      const el = items.value[i]?.el
+      if (!el) return
+      const top = el.getBoundingClientRect().top + window.scrollY - OUTLINE_OFFSET + 16
+      window.scrollTo({ top: Math.max(top, 0), behavior: 'smooth' })
+      el.classList.remove('outline-target')
+      void el.offsetWidth // 重新触发动画
+      el.classList.add('outline-target')
+      clearTimeout(flashTimer)
+      flashTimer = setTimeout(() => el.classList.remove('outline-target'), 1600)
+    }
+
+    onMounted(() => {
+      window.addEventListener('scroll', onScroll, { passive: true })
+      window.addEventListener('resize', onScroll)
+    })
+    Vue.onBeforeUnmount(() => {
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+      clearTimeout(flashTimer)
+    })
+    return { items, activeIndex, collapsed, listEl, go, toggle }
+  },
+}
+
+// ---------------- 文档正文 ----------------
+const DocReader = {
+  components: { DocBreadcrumb, PermTag, PendingTag, PermissionDrawer, ApplyPermissionDialog, NoAccess, DocSummary, DocComments, DocOutline },
+  template: `
+  <div class="doc-page">
     <doc-breadcrumb :kb="kb" :current="doc?.title || '文档'" />
-    <el-card shadow="never" v-loading="loading">
+    <div class="doc-reader-row">
+    <el-card shadow="never" v-loading="loading" class="doc-reader-card">
       <template v-if="doc">
         <div class="doc-head">
           <h1 class="doc-title">{{ doc.title }}</h1>
@@ -557,6 +668,8 @@ const DocViewPage = {
       <no-access v-else-if="!loading" target-type="doc" :target-id="docId" :forbidden="forbidden" need="read"
                  :back-to="kb ? kbPath : '/kb'" />
     </el-card>
+    <doc-outline v-if="doc && !empty" :content-el="contentEl" :content-key="doc.updated_at" />
+    </div>
 
     <template v-if="doc">
       <permission-drawer v-model="members" target-type="doc" :target-id="doc.id" :target-name="doc.title" />
@@ -650,6 +763,123 @@ const DocViewPage = {
       kb, doc, kbId, docId, loading, forbidden, html, empty, kbPath, members, applying, summarizing,
       can, canDeleteDoc, remove, formatTime, contentEl, chunkNotice, clearChunk, commentsEl, commentCount, scrollToComments, focusComment,
     }
+  },
+}
+
+// ---------------- 文档导航栏 ----------------
+// 文档阅读页左侧：同一知识库下的全部文档，点击切换文档而不离开阅读页。
+// 导航栏在切换文档时不重建（见 DocViewPage 与 app.js 中的 viewKey），列表和滚动位置保持不变。
+const DOC_NAV_COLLAPSED_KEY = 'docNavCollapsed'
+const readNavCollapsed = () => {
+  try {
+    const v = localStorage.getItem(DOC_NAV_COLLAPSED_KEY)
+    return v === null ? window.innerWidth < 900 : v === '1'
+  } catch {
+    return window.innerWidth < 900
+  }
+}
+
+const DocNav = {
+  props: { kbId: { type: [String, Number], required: true }, docId: { type: [String, Number], required: true } },
+  template: `
+  <aside class="doc-nav" :class="{ collapsed }">
+    <div v-if="collapsed" class="doc-nav-rail" title="展开文档目录" @click="toggle">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+      <span class="doc-nav-rail-text">文档目录</span>
+    </div>
+    <template v-else>
+      <div class="doc-nav-head">
+        <router-link :to="'/kb/' + kbId" class="doc-nav-kb" :title="kb?.name">📚 {{ kb?.name || '知识库' }}</router-link>
+        <span class="doc-nav-btn" title="收起目录" @click="toggle">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>
+        </span>
+      </div>
+      <div class="doc-nav-tools">
+        <el-input v-model="keyword" size="small" clearable placeholder="筛选文档标题" />
+        <el-button v-if="canWrite" size="small" title="新建文档" @click="$router.push('/kb/' + kbId + '/docs/new')">+</el-button>
+      </div>
+      <div class="doc-nav-count muted">共 {{ docs.length }} 篇<template v-if="keyword.trim()">，匹配 {{ shown.length }} 篇</template></div>
+      <div ref="listEl" class="doc-nav-list" v-loading="loading">
+        <router-link v-for="d in shown" :key="d.id" :to="'/kb/' + kbId + '/docs/' + d.id" class="doc-nav-item"
+                     :class="{ active: d.id === Number(docId), locked: !hasPerm(d.my_permission, 'read') }"
+                     :data-id="d.id" :title="d.title">
+          <span v-if="!hasPerm(d.my_permission, 'read')" class="doc-nav-icon" title="没有读权限">🔒</span>
+          <span v-else class="doc-nav-icon">📄</span>
+          <span class="doc-nav-title">{{ d.title }}</span>
+        </router-link>
+        <div v-if="!loading && !shown.length" class="doc-nav-empty muted">{{ keyword.trim() ? '没有匹配的文档' : '暂无文档' }}</div>
+      </div>
+    </template>
+  </aside>`,
+  setup(props) {
+    const kb = ref(null)
+    const docs = ref([])
+    const loading = ref(true)
+    const keyword = ref('')
+    const collapsed = ref(readNavCollapsed())
+    const listEl = ref(null)
+    const canWrite = computed(() => hasPerm(kb.value?.my_permission, 'write'))
+    const shown = computed(() => {
+      const k = keyword.value.trim().toLowerCase()
+      return k ? docs.value.filter((d) => d.title.toLowerCase().includes(k)) : docs.value
+    })
+
+    // 当前文档滚动到导航栏可见区域
+    const revealActive = () => Vue.nextTick(() => {
+      listEl.value?.querySelector(`[data-id="${props.docId}"]`)?.scrollIntoView({ block: 'nearest' })
+    })
+    const load = async () => {
+      loading.value = true
+      try {
+        api.getKb(props.kbId).then((v) => { kb.value = v }).catch(() => {})
+        // 接口每页最多 100 条，分页取全
+        const all = []
+        for (let page = 1; ; page += 1) {
+          const data = await api.listDocs(props.kbId, { page, size: 100 })
+          all.push(...data.items)
+          if (!data.items.length || all.length >= data.total) break
+        }
+        docs.value = all
+      } catch {
+        docs.value = []
+      } finally {
+        loading.value = false
+        revealActive()
+      }
+    }
+    const toggle = () => {
+      collapsed.value = !collapsed.value
+      try { localStorage.setItem(DOC_NAV_COLLAPSED_KEY, collapsed.value ? '1' : '0') } catch { /* 无痕模式等 */ }
+      if (!collapsed.value) revealActive()
+    }
+    Vue.watch(() => props.docId, () => {
+      // 窄屏上导航栏浮在正文之上：选中文档后自动收起（不记住该状态）
+      if (window.innerWidth <= 768) collapsed.value = true
+      revealActive()
+    })
+    onMounted(load)
+    return { kb, docs, shown, loading, keyword, collapsed, listEl, canWrite, toggle, hasPerm }
+  },
+}
+
+// ---------------- 文档阅读页 ----------------
+// 左侧文档导航栏 + 右侧正文。切换文档时只重建右侧的 DocReader（按 docId 作 key），导航栏保持不变。
+const DocViewPage = {
+  components: { DocNav, DocReader },
+  template: `
+  <div class="page doc-shell">
+    <doc-nav :kb-id="kbId" :doc-id="docId" />
+    <doc-reader :key="docId" class="doc-shell-main" />
+  </div>`,
+  setup() {
+    const route = VueRouter.useRoute()
+    const kbId = computed(() => route.params.kbId)
+    const docId = computed(() => route.params.docId)
+    // 切换到另一篇文档：回到顶部（带 ?chunk / ?comment 时由正文自行定位）
+    Vue.watch(docId, () => {
+      if (!route.query.chunk && !route.query.comment) window.scrollTo({ top: 0 })
+    })
+    return { kbId, docId }
   },
 }
 

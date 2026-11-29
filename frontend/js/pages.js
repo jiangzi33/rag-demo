@@ -110,94 +110,151 @@ const RegisterPage = {
 }
 
 // ---------------- 个人中心 ----------------
+// 展示与编辑合一：所有资料以只读输入框展示，可编辑的字段末尾带编辑图标，点击后就地编辑，
+// Enter / ✓ 保存，Esc / ✕ 取消；密码点击编辑图标后在弹窗中修改。
+const ICON_EDIT = '<svg viewBox="0 0 24 24" width="15" height="15"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.21a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>'
+const ICON_OK = '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>'
+const ICON_CANCEL = '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>'
+
 const ProfilePage = {
   template: `
-  <div class="page">
-    <el-row :gutter="20">
-      <el-col :md="8" :xs="24">
-        <el-card shadow="never" class="profile-card">
-          <el-upload class="avatar-uploader" :show-file-list="false" :http-request="uploadAvatar"
-                     :before-upload="beforeUpload" accept="image/png,image/jpeg,image/gif,image/webp">
-            <el-avatar :size="96" :src="user.avatar">{{ user.nickname?.slice(0, 1) }}</el-avatar>
-            <div class="avatar-mask">更换头像</div>
-          </el-upload>
-          <h3>{{ user.nickname }} <el-tag v-if="user.is_vip" type="warning" effect="dark" size="small" round>VIP</el-tag></h3>
-          <el-descriptions :column="1" border size="small">
-            <el-descriptions-item label="用户ID">{{ user.id }}</el-descriptions-item>
-            <el-descriptions-item label="用户名">{{ user.username }}</el-descriptions-item>
-            <el-descriptions-item label="邮箱">{{ user.email }}</el-descriptions-item>
-            <el-descriptions-item label="注册时间">{{ formatTime(user.created_at) }}</el-descriptions-item>
-            <el-descriptions-item label="会员">{{ user.is_vip ? 'VIP 会员' : '普通用户' }}</el-descriptions-item>
-            <el-descriptions-item label="状态">
-              <el-tag :type="USER_STATUS[user.status].type" size="small">{{ USER_STATUS[user.status].text }}</el-tag>
-            </el-descriptions-item>
-          </el-descriptions>
-        </el-card>
-      </el-col>
-      <el-col :md="16" :xs="24">
-        <el-card shadow="never">
-          <el-tabs>
-            <el-tab-pane label="基本资料">
-              <el-form ref="profileRef" :model="profile" :rules="profileRules" label-width="80px" class="narrow-form">
-                <el-form-item label="昵称" prop="nickname"><el-input v-model="profile.nickname" /></el-form-item>
-                <el-form-item label="邮箱" prop="email"><el-input v-model="profile.email" /></el-form-item>
-                <el-form-item><el-button type="primary" :loading="saving" @click="saveProfile">保存</el-button></el-form-item>
-              </el-form>
-            </el-tab-pane>
-            <el-tab-pane label="修改密码">
-              <el-form ref="pwdRef" :model="pwd" :rules="pwdRules" label-width="80px" class="narrow-form">
-                <el-form-item label="原密码" prop="old_password">
-                  <el-input v-model="pwd.old_password" type="password" show-password />
-                </el-form-item>
-                <el-form-item label="新密码" prop="new_password">
-                  <el-input v-model="pwd.new_password" type="password" show-password />
-                </el-form-item>
-                <el-form-item label="确认密码" prop="confirm">
-                  <el-input v-model="pwd.confirm" type="password" show-password />
-                </el-form-item>
-                <el-form-item><el-button type="primary" :loading="saving" @click="savePassword">修改密码</el-button></el-form-item>
-              </el-form>
-            </el-tab-pane>
-          </el-tabs>
-        </el-card>
-      </el-col>
-    </el-row>
+  <div class="page profile-page">
+    <el-card shadow="never">
+      <div class="profile-head">
+        <el-upload class="avatar-uploader" :show-file-list="false" :http-request="uploadAvatar"
+                   :before-upload="beforeUpload" accept="image/png,image/jpeg,image/gif,image/webp">
+          <el-avatar :size="88" :src="user.avatar">{{ user.nickname?.slice(0, 1) }}</el-avatar>
+          <div class="avatar-mask">更换头像</div>
+        </el-upload>
+        <div class="profile-head-text">
+          <h2>{{ user.nickname }} <el-tag v-if="user.is_vip" type="warning" effect="dark" size="small" round>VIP</el-tag></h2>
+          <div class="muted">@{{ user.username }} · 注册于 {{ formatTime(user.created_at) }}</div>
+        </div>
+      </div>
+
+      <el-form ref="formRef" :model="form" :rules="formRules" label-width="80px" label-position="left"
+               class="profile-form" @submit.prevent>
+        <el-form-item v-for="f in FIELDS" :key="f.key" :label="f.label" :prop="f.editable ? f.key : undefined">
+          <el-input :ref="(el) => (inputs[f.key] = el)" :model-value="f.editable ? form[f.key] : display(f.key)"
+                    @update:model-value="(v) => (form[f.key] = v)" :readonly="editing !== f.key"
+                    :class="{ 'is-view': editing !== f.key }" :type="f.key === 'password' ? 'password' : 'text'"
+                    @keydown.enter.prevent="save(f.key)" @keydown.esc="cancel">
+            <template v-if="f.editable" #suffix>
+              <span v-if="editing === f.key" class="field-actions">
+                <span class="field-icon ok" title="保存" @mousedown.prevent @click="save(f.key)" v-html="ICON_OK"></span>
+                <span class="field-icon" title="取消" @mousedown.prevent @click="cancel" v-html="ICON_CANCEL"></span>
+              </span>
+              <span v-else class="field-icon edit" :title="'编辑' + f.label" @click="startEdit(f.key)"
+                    v-html="ICON_EDIT"></span>
+            </template>
+          </el-input>
+        </el-form-item>
+        <el-form-item label="状态">
+          <div class="profile-static">
+            <el-tag :type="USER_STATUS[user.status].type" size="small">{{ USER_STATUS[user.status].text }}</el-tag>
+          </div>
+        </el-form-item>
+      </el-form>
+    </el-card>
+
+    <el-dialog v-model="pwdVisible" title="修改密码" width="420px" @closed="resetPwd">
+      <el-form ref="pwdRef" :model="pwd" :rules="pwdRules" label-width="80px" @submit.prevent>
+        <el-form-item label="原密码" prop="old_password">
+          <el-input v-model="pwd.old_password" type="password" show-password />
+        </el-form-item>
+        <el-form-item label="新密码" prop="new_password">
+          <el-input v-model="pwd.new_password" type="password" show-password />
+        </el-form-item>
+        <el-form-item label="确认密码" prop="confirm">
+          <el-input v-model="pwd.confirm" type="password" show-password @keydown.enter.prevent="savePassword" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="pwdVisible = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="savePassword">确认修改</el-button>
+      </template>
+    </el-dialog>
   </div>`,
   setup() {
     const router = VueRouter.useRouter()
     const user = computed(() => auth.user)
-    const saving = ref(false)
-    const profileRef = ref()
-    const pwdRef = ref()
-    const profile = reactive({ nickname: auth.user.nickname, email: auth.user.email })
-    const profileRules = {
+    const FIELDS = [
+      { key: 'nickname', label: '昵称', editable: true },
+      { key: 'email', label: '邮箱', editable: true },
+      { key: 'password', label: '密码', editable: true },
+      { key: 'username', label: '用户名' },
+      { key: 'id', label: '用户ID' },
+      { key: 'vip', label: '会员' },
+      { key: 'created_at', label: '注册时间' },
+    ]
+    const display = (key) => ({
+      username: user.value.username,
+      id: String(user.value.id),
+      vip: user.value.is_vip ? 'VIP 会员' : '普通用户',
+      created_at: formatTime(user.value.created_at),
+    })[key]
+
+    // ---------- 昵称 / 邮箱：就地编辑 ----------
+    const formRef = ref()
+    const inputs = {}
+    const form = reactive({ nickname: auth.user.nickname, email: auth.user.email, password: '********' })
+    const formRules = {
       nickname: [{ required: true, message: '请输入昵称', trigger: 'blur' }, ...rules.nickname],
       email: rules.email,
     }
+    const editing = ref(null)
+    const saving = ref(false)
+    const reset = () => {
+      Object.assign(form, { nickname: auth.user.nickname, email: auth.user.email })
+      formRef.value?.clearValidate()
+    }
+    const startEdit = (key) => {
+      if (key === 'password') {
+        pwdVisible.value = true
+        return
+      }
+      reset()
+      editing.value = key
+      Vue.nextTick(() => inputs[key]?.select())
+    }
+    const cancel = () => {
+      editing.value = null
+      reset()
+    }
+    const save = async (key) => {
+      if (editing.value !== key || saving.value) return
+      if (form[key].trim() === String(auth.user[key])) return cancel()
+      if (!(await formRef.value.validateField(key).catch(() => false))) return
+      saving.value = true
+      try {
+        auth.user = await api.updateMe({ [key]: form[key].trim() })
+        ElMessage.success('资料已更新')
+        cancel()
+      } finally {
+        saving.value = false
+      }
+    }
+
+    // ---------- 密码：弹窗修改 ----------
+    const pwdVisible = ref(false)
+    const pwdRef = ref()
     const pwd = reactive({ old_password: '', new_password: '', confirm: '' })
     const pwdRules = {
       old_password: [{ required: true, message: '请输入原密码', trigger: 'blur' }],
       new_password: rules.password,
       confirm: [{ required: true, message: '请再次输入新密码', trigger: 'blur' }, confirmRule(pwd, 'new_password')],
     }
-
-    const saveProfile = async () => {
-      if (!(await profileRef.value.validate().catch(() => false))) return
-      saving.value = true
-      try {
-        auth.user = await api.updateMe(profile)
-        ElMessage.success('资料已更新')
-      } finally {
-        saving.value = false
-      }
+    const resetPwd = () => {
+      Object.assign(pwd, { old_password: '', new_password: '', confirm: '' })
+      pwdRef.value?.clearValidate()
     }
-
     const savePassword = async () => {
       if (!(await pwdRef.value.validate().catch(() => false))) return
       saving.value = true
       try {
         await api.changePassword({ old_password: pwd.old_password, new_password: pwd.new_password })
         ElMessage.success('密码已修改，请重新登录')
+        pwdVisible.value = false
         auth.logout()
         router.replace('/login')
       } finally {
@@ -205,6 +262,7 @@ const ProfilePage = {
       }
     }
 
+    // ---------- 头像 ----------
     const beforeUpload = (file) => {
       if (file.size > 2 * 1024 * 1024) {
         ElMessage.error('头像不能超过 2MB')
@@ -218,8 +276,9 @@ const ProfilePage = {
     }
 
     return {
-      user, saving, profileRef, profile, profileRules, pwdRef, pwd, pwdRules,
-      saveProfile, savePassword, beforeUpload, uploadAvatar, formatTime, USER_STATUS,
+      ICON_EDIT, ICON_OK, ICON_CANCEL, FIELDS, USER_STATUS, user, display, formRef, inputs, form, formRules,
+      editing, saving, startEdit, cancel, save, pwdVisible, pwdRef, pwd, pwdRules, resetPwd, savePassword,
+      beforeUpload, uploadAvatar, formatTime,
     }
   },
 }

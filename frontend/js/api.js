@@ -88,7 +88,7 @@ const api = {
   adminSetStatus: (id, status) => http.patch(`/admin/users/${id}/status`, { status }),
   adminSetVip: (id, is_vip) => http.patch(`/admin/users/${id}/vip`, { is_vip }),
   // scope: all-全部知识库（默认） mine-我拥有或被授权的
-  listKbs: (params) => http.get('/knowledge-bases', { params }),
+  listKbs: (params, config) => http.get('/knowledge-bases', { params, ...config }),
   getKb: (id) => http.get(`/knowledge-bases/${id}`),
   createKb: (data) => http.post('/knowledge-bases', data),
   updateKb: (id, data) => http.put(`/knowledge-bases/${id}`, data),
