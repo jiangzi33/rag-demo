@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- 知识库图标：品牌绿圆角底 + 白色翻开的书（与页面主色 #00a35e 一致） -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1fc07e"/>
+      <stop offset="1" stop-color="#00a35e"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#bg)"/>
+  <!-- 左页 -->
+  <path d="M32 19c-5-3.6-11.5-4.6-18-3.6v29c6.5-1 13 0 18 3.6z" fill="#fff"/>
+  <!-- 右页（略带阴影区分两页） -->
+  <path d="M32 19c5-3.6 11.5-4.6 18-3.6v29c-6.5-1-13 0-18 3.6z" fill="#e6f7ef"/>
+  <!-- 页面上的文字行 -->
+  <path d="M19 24.5c3.6-.3 6.9.4 9.5 1.8M19 30.5c3.6-.3 6.9.4 9.5 1.8M19 36.5c3.6-.3 6.9.4 9.5 1.8"
+        stroke="#00a35e" stroke-width="2.2" stroke-linecap="round" fill="none" opacity=".55"/>
+  <path d="M45 24.5c-3.6-.3-6.9.4-9.5 1.8M45 30.5c-3.6-.3-6.9.4-9.5 1.8"
+        stroke="#00a35e" stroke-width="2.2" stroke-linecap="round" fill="none" opacity=".55"/>
+</svg>

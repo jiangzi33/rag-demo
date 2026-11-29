@@ -15,7 +15,7 @@ from app.rag.llm import ChatError, get_chat_client
 from app.schemas.document import ChunkOut, DocumentBriefOut, DocumentIn, DocumentOut, ExpandIn, ImageOut, SummaryIn
 from app.schemas.user import Page, Resp
 from app.services import document_service as doc_service
-from app.services import embedding_service, expand_service, export_service, import_service, summary_service
+from app.services import embedding_service, expand_service, export_service, import_service, recent_doc_service, summary_service
 
 router = APIRouter(prefix="/knowledge-bases/{kb_id}/documents", tags=["文档"])
 
@@ -89,8 +89,16 @@ def expand(kb_id: int, body: ExpandIn, user: User = Depends(get_current_user), d
 
 
 @router.get("/{doc_id}", response_model=Resp[DocumentOut], summary="文档详情（含正文，需要读权限）")
-def detail(kb_id: int, doc_id: int, user: User = Depends(get_current_user), db: Connection = Depends(get_db)):
+def detail(
+    kb_id: int,
+    doc_id: int,
+    record_view: bool = Query(False, description="记入浏览记录（阅读页打开时传 true，编辑页加载正文不传）"),
+    user: User = Depends(get_current_user),
+    db: Connection = Depends(get_db),
+):
     doc, level = doc_service.get_readable(db, user, kb_id, doc_id)
+    if record_view:
+        recent_doc_service.record_view(db, user, doc)
     return Resp(data=doc_service.to_out(db, user, doc, level))
 
 

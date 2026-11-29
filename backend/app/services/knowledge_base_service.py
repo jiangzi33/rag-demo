@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from app.core.exceptions import BizError, ErrorCode
 from app.mapper import document_chunk_mapper as chunk_mapper
 from app.mapper import document_mapper
+from app.mapper import document_activity_mapper as activity_mapper
 from app.mapper import document_summary_mapper as summary_mapper
 from app.mapper import knowledge_base_mapper as kb_mapper
 from app.mapper import comment_mapper, invite_link_mapper, permission_mapper, user_mapper
@@ -16,7 +17,7 @@ from app.models.user import User, UserStatus
 from app.services import access_service as access
 from app.services import notification_service
 from app.services.access_service import Level
-from app.schemas.knowledge_base import KnowledgeBaseOut
+from app.schemas.knowledge_base import KbRecentDocOut, KnowledgeBaseOut
 from app.schemas.user import UserBriefOut
 
 
@@ -40,6 +41,16 @@ def to_out(conn: Connection, user: User, kbs: list[KnowledgeBase]) -> list[Knowl
         })
         for kb in kbs
     ]
+
+
+def attach_recent_docs(conn: Connection, user: User, outs: list[KnowledgeBaseOut], per_kb: int) -> list[KnowledgeBaseOut]:
+    """给知识库列表补上每个知识库最近编辑的 per_kb 篇文档（标题对所有人可见，附带当前用户对文档的权限）。"""
+    docs = document_mapper.select_recent_by_kb_ids(conn, [kb.id for kb in outs], per_kb)
+    levels = access.levels_for_docs(conn, user, docs)
+    by_kb: dict[int, list[KbRecentDocOut]] = {kb.id: [] for kb in outs}
+    for d in docs:
+        by_kb[d["kb_id"]].append(KbRecentDocOut(**d, my_permission=levels[d["id"]].label))
+    return [kb.model_copy(update={"recent_docs": by_kb[kb.id]}) for kb in outs]
 
 
 def get_visible(conn: Connection, user: User, kb_id: int) -> KnowledgeBase:
@@ -72,13 +83,26 @@ def create(conn: Connection, user: User, name: str) -> KnowledgeBase:
 
 
 def list_visible(
-    conn: Connection, user: User, page: int, size: int, keyword: str | None, only_mine: bool = False
+    conn: Connection, user: User, page: int, size: int, keyword: str | None, only_mine: bool = False,
+    permission: str | None = None,
 ) -> tuple[list[KnowledgeBase], int]:
-    """全部知识库；only_mine=True 时只列出我有权限的：自己拥有的 + 被授权的（含只被授权了其中部分文档的）。"""
-    user_id = user.id if only_mine else None
-    total = kb_mapper.count_accessible(conn, user_id, keyword)
-    items = kb_mapper.select_accessible_page(conn, user_id, keyword, offset=(page - 1) * size, limit=size) if total else []
+    """全部知识库；only_mine=True 时只列出我有权限的：自己拥有的 + 被授权的（含只被授权了其中部分文档的）。
+    permission（manage / write / read）：进一步只列出我对知识库本身有该权限的，拥有者归入 manage，三者互不重叠。"""
+    user_id = user.id if only_mine or permission else None
+    total = kb_mapper.count_accessible(conn, user_id, keyword, permission)
+    items = (
+        kb_mapper.select_accessible_page(conn, user_id, keyword, offset=(page - 1) * size, limit=size, permission=permission)
+        if total else []
+    )
     return items, total
+
+
+def permission_counts(conn: Connection, user: User, keyword: str | None) -> dict[str, int]:
+    """知识库列表各标签的数量：mine-所有有权限的，manage / write / read-按知识库级权限。"""
+    counts = {"mine": kb_mapper.count_accessible(conn, user.id, keyword)}
+    for permission in ("manage", "write", "read"):
+        counts[permission] = kb_mapper.count_accessible(conn, user.id, keyword, permission)
+    return counts
 
 
 def rename(conn: Connection, user: User, kb_id: int, name: str) -> KnowledgeBase:
@@ -120,6 +144,7 @@ def delete(conn: Connection, user: User, kb_id: int) -> None:
     chunk_mapper.delete_by_kb_id(conn, kb.id)
     summary_mapper.delete_by_kb_id(conn, kb.id)
     comment_mapper.delete_by_kb_id(conn, kb.id)
+    activity_mapper.delete_by_kb_id(conn, kb.id)
     document_mapper.delete_by_kb_id(conn, kb.id)
     kb_mapper.delete_by_id(conn, kb.id)
     conn.commit()

@@ -14,7 +14,7 @@ UserMapper —— users 表的全部 SQL，相当于 MyBatis 的 UserMapper 接�
 """
 from sqlalchemy import Connection, RowMapping, text
 
-from app.models.user import User
+from app.models.user import User, UserStatus
 
 BASE_COLUMN_LIST = "id, username, password, email, nickname, avatar, created_at, is_vip, status"
 
@@ -46,6 +46,20 @@ def select_by_username(conn: Connection, username: str) -> User | None:
 def select_by_email(conn: Connection, email: str) -> User | None:
     sql = f"SELECT {BASE_COLUMN_LIST} FROM users WHERE email = :email"
     return _row_to_user(conn.execute(text(sql), {"email": email}).mappings().first())
+
+
+def select_by_username_prefix(conn: Connection, prefix: str, exclude_id: int | None, limit: int) -> list[User]:
+    """
+    用户名前缀匹配（邀请成员时输入框联想）：username LIKE 'abc%'，前缀匹配可以走 uk_username 索引。
+    只返回正常状态的用户，按用户名排序；% _ 按普通字符匹配。
+    """
+    sql = f"""
+        SELECT {BASE_COLUMN_LIST} FROM users
+        WHERE username LIKE :prefix ESCAPE '!' AND status = :status AND id != :exclude_id
+        ORDER BY username LIMIT :limit
+    """
+    params = {"prefix": _escape_like(prefix) + "%", "status": UserStatus.NORMAL.value, "exclude_id": exclude_id or 0, "limit": limit}
+    return [User(**row) for row in conn.execute(text(sql), params).mappings().all()]
 
 
 def select_by_ids(conn: Connection, ids: list[int]) -> list[User]:

@@ -4,9 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>知识库</title>
+  <!-- 站点图标：现代浏览器用 SVG（清晰），旧浏览器 / 收藏夹用 ICO，iOS 添加到主屏幕用 PNG -->
+  <link rel="icon" href="/favicon.svg?v=1" type="image/svg+xml" />
+  <link rel="icon" href="/favicon.ico?v=1" sizes="16x16 32x32 48x48" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.8.8/dist/index.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@wangeditor/editor@5.1.23/dist/css/style.css" />
-  <link rel="stylesheet" href="/css/style.css?v=29" />
+  <link rel="stylesheet" href="/css/style.css?v=38" />
 </head>
 <body>
   <div id="app"></div>
@@ -20,16 +24,20 @@
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.7/dist/purify.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 
-  <script src="/js/api.js?v=29"></script>
+  <script src="/js/api.js?v=38"></script>
   <!-- permissions.js 须在 pages.js / docs.js 之前：页面组件定义时会引用其中的组件 -->
-  <script src="/js/permissions.js?v=29"></script>
+  <script src="/js/permissions.js?v=38"></script>
   <!-- notifications.js 依赖 permissions.js 中的 targetLink / refreshPermissionBadge -->
-  <script src="/js/notifications.js?v=29"></script>
-  <script src="/js/pages.js?v=29"></script>
-  <script src="/js/comments.js?v=29"></script>
-  <script src="/js/docs.js?v=29"></script>
-  <script src="/js/search.js?v=29"></script>
-  <script src="/js/qa.js?v=29"></script>
-  <script src="/js/app.js?v=29"></script>
+  <script src="/js/notifications.js?v=38"></script>
+  <!-- history.js 依赖 permissions.js 中的 PermTag / UserCell；home.js 复用其中的 RECENT_TYPES -->
+  <script src="/js/history.js?v=38"></script>
+  <script src="/js/pages.js?v=38"></script>
+  <!-- home.js 依赖 pages.js / history.js / notifications.js 中的组件和状态，openQa 运行时才调用 -->
+  <script src="/js/home.js?v=38"></script>
+  <script src="/js/comments.js?v=38"></script>
+  <script src="/js/docs.js?v=38"></script>
+  <script src="/js/search.js?v=38"></script>
+  <script src="/js/qa.js?v=38"></script>
+  <script src="/js/app.js?v=38"></script>
 </body>
 </html>

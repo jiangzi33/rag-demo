@@ -10,7 +10,7 @@ from app.core.exceptions import BizError, ErrorCode
 from app.core.security import DUMMY_HASH, hash_password, verify_password
 from app.mapper import user_mapper
 from app.models.user import User, UserStatus
-from app.schemas.user import PasswordChangeIn, ProfileUpdateIn, RegisterIn
+from app.schemas.user import PasswordChangeIn, ProfileUpdateIn, RegisterIn, UserBriefOut
 
 AVATAR_URL_PREFIX = "/uploads/avatars/"
 AVATAR_TYPES = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
@@ -75,6 +75,14 @@ def ensure_active(user: User) -> None:
         raise BizError("账号已被禁用，请联系管理员", ErrorCode.USER_DISABLED, 403)
     if user.status == UserStatus.DEACTIVATED:
         raise BizError("账号已注销", ErrorCode.USER_DISABLED, 403)
+
+
+def search_by_prefix(conn: Connection, user: User, prefix: str, limit: int) -> list[UserBriefOut]:
+    """按用户名前缀联想可邀请的用户：只返回正常状态的用户，不含自己（不能邀请自己）。"""
+    prefix = prefix.strip()
+    if not prefix:
+        return []
+    return [UserBriefOut.model_validate(u) for u in user_mapper.select_by_username_prefix(conn, prefix, user.id, limit)]
 
 
 def update_profile(conn: Connection, user: User, data: ProfileUpdateIn) -> User:

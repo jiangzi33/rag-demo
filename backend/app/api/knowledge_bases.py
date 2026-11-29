@@ -20,17 +20,33 @@ def create(body: KnowledgeBaseCreateIn, user: User = Depends(get_current_user), 
     return Resp(data=kb_service.to_out(db, user, [kb])[0])
 
 
-@router.get("", response_model=Resp[Page[KnowledgeBaseOut]], summary="知识库列表（所有人可见，可只看我有权限的）")
+@router.get("", response_model=Resp[Page[KnowledgeBaseOut]], summary="知识库列表（所有人可见，可只看我有权限的 / 按权限筛选）")
 def list_kbs(
     page: int = Query(1, ge=1),
     size: int = Query(10, ge=1, le=100),
     keyword: str | None = Query(None, max_length=64, description="匹配知识库名称"),
     scope: Literal["all", "mine"] = Query("all", description="all-全部知识库 mine-我拥有或被授权的"),
+    permission: Literal["manage", "write", "read"] | None = Query(
+        None, description="只看我对知识库本身有该权限的（拥有者归入 manage，三者互不重叠）；填写时忽略 scope"
+    ),
+    recent_docs: int = Query(0, ge=0, le=5, description="每个知识库附带最近编辑的几篇文档（标题），0 不附带"),
     user: User = Depends(get_current_user),
     db: Connection = Depends(get_db),
 ):
-    items, total = kb_service.list_visible(db, user, page, size, keyword, only_mine=scope == "mine")
-    return Resp(data=Page(items=kb_service.to_out(db, user, items), total=total, page=page, size=size))
+    items, total = kb_service.list_visible(db, user, page, size, keyword, only_mine=scope == "mine", permission=permission)
+    outs = kb_service.to_out(db, user, items)
+    if recent_docs:
+        outs = kb_service.attach_recent_docs(db, user, outs, recent_docs)
+    return Resp(data=Page(items=outs, total=total, page=page, size=size))
+
+
+@router.get("/permission-counts", response_model=Resp[dict[str, int]], summary="知识库列表各标签的数量（mine / manage / write / read）")
+def permission_counts(
+    keyword: str | None = Query(None, max_length=64, description="匹配知识库名称"),
+    user: User = Depends(get_current_user),
+    db: Connection = Depends(get_db),
+):
+    return Resp(data=kb_service.permission_counts(db, user, keyword))
 
 
 @router.get("/{kb_id}", response_model=Resp[KnowledgeBaseOut], summary="知识库详情")

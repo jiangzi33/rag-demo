@@ -251,7 +251,26 @@ const PermissionDrawer = {
 
     <el-form :inline="true" class="invite-form" @submit.prevent="invite">
       <el-form-item>
-        <el-input v-model="form.username" placeholder="输入用户名邀请" clearable style="width: 200px" />
+        <!-- 输入用户名前缀即可联想（后端 username LIKE '前缀%'），选中后填入完整用户名。
+             外层监听原生 input：中文输入法组字期间（拼音未上屏）el-input 不更新值、不触发联想，这里按拼音字母查询 -->
+        <span class="invite-input-wrap" @input="onNativeInput">
+        <el-autocomplete ref="userAc" v-model="form.username" :fetch-suggestions="suggestUsers" value-key="username"
+                         placeholder="输入用户名邀请" clearable :trigger-on-focus="false" :debounce="250"
+                         popper-class="user-suggest-popper" class="invite-input" @select="onSuggestSelect">
+          <template #default="{ item }">
+            <!-- 没有匹配 / 查询失败时的提示行：点击不改变输入 -->
+            <div v-if="item.hint" class="user-suggest-hint muted">{{ item.hint }}</div>
+            <div v-else class="user-suggest">
+              <el-avatar :size="24" :src="item.avatar">{{ item.nickname.slice(0, 1) }}</el-avatar>
+              <span class="user-suggest-name">{{ item.nickname }}</span>
+              <span class="muted">@<b>{{ item.username.slice(0, item.matched) }}</b>{{ item.username.slice(item.matched) }}</span>
+              <el-tag v-if="item.memberStatus" size="small" :type="PERMISSION_STATUS[item.memberStatus].type" effect="plain">
+                {{ item.memberStatus === 'accept' ? '已是成员' : item.memberStatus === 'pending' ? '待处理' : '已拒绝' }}
+              </el-tag>
+            </div>
+          </template>
+        </el-autocomplete>
+        </span>
       </el-form-item>
       <el-form-item>
         <el-select v-model="form.permission_type" style="width: 110px">
@@ -317,6 +336,45 @@ const PermissionDrawer = {
         loading.value = false
       }
     }
+    // 用户名前缀联想：标出匹配的前缀，以及已在授权列表中的用户（已是成员 / 待处理）
+    // 没有匹配或查询失败时也显示一行提示，否则下拉框不出现，看起来像功能没生效。
+    // 提示行的 username 为当前输入：点击时 el-autocomplete 会把 username 写回输入框，内容保持不变
+    const suggestUsers = async (input, cb) => {
+      const prefix = (input || '').trim()
+      if (!prefix) return cb([])
+      const hint = (text) => cb([{ hint: text, username: input }])
+      latestQuery = prefix
+      try {
+        const users = await api.searchUsers(prefix)
+        if (prefix !== latestQuery) return cb([]) // 输入已变化，丢弃旧结果
+        if (!users.length) return hint(`没有用户名以“${prefix}”开头的可邀请用户`)
+        const status = {}
+        list.value.forEach((p) => {
+          // 同一用户可能有已生效 + 追加申请两条：优先显示“已是成员”
+          if (status[p.user_id] !== 'accept') status[p.user_id] = p.status
+        })
+        cb(users.map((u) => ({ ...u, matched: prefix.length, memberStatus: status[u.id] || null })))
+      } catch (e) {
+        hint(`查询用户失败：${e.message}`)
+      }
+    }
+    // 中文输入法组字期间：取输入框中的拼音（去掉分词用的空格 / 单引号），手动触发联想
+    const userAc = Vue.ref(null)
+    let latestQuery = ''
+    let composeTimer = null
+    const onNativeInput = (e) => {
+      if (!e.isComposing || !userAc.value) return
+      const letters = (e.target.value || '').replace(/[\s']/g, '')
+      clearTimeout(composeTimer)
+      composeTimer = setTimeout(() => {
+        if (!letters) return
+        userAc.value.activated = true
+        userAc.value.getData(letters)
+      }, 250)
+    }
+    const onSuggestSelect = (item) => {
+      if (!item.hint) form.username = item.username
+    }
     const invite = async () => {
       const username = form.username.trim()
       if (!username) return ElMessage.warning('请输入用户名')
@@ -351,7 +409,7 @@ const PermissionDrawer = {
       load()
     }
     return {
-      me, list, loading, inviting, form, who, load, invite, changeType, decide, remove, formatTime,
+      me, list, loading, inviting, form, who, load, suggestUsers, onSuggestSelect, userAc, onNativeInput, invite, changeType, decide, remove, formatTime,
       PERMISSION_TYPES, PERMISSION_TYPE_LABEL, PERMISSION_STATUS,
     }
   },

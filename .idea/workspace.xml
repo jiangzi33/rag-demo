@@ -4,16 +4,34 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="880ec66c-824a-4c13-b694-e09c51d987e0" name="Changes" comment="improve comment">
+    <list default="true" id="880ec66c-824a-4c13-b694-e09c51d987e0" name="Changes" comment="improve UI design">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/api/documents.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/api/documents.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/api/knowledge_bases.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/api/knowledge_bases.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/api/users.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/api/users.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/backend/app/core/config.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/core/config.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/db/session.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/db/session.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/main.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/main.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/mapper/comment_mapper.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/mapper/comment_mapper.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/mapper/document_mapper.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/mapper/document_mapper.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/mapper/knowledge_base_mapper.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/mapper/knowledge_base_mapper.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/mapper/user_mapper.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/mapper/user_mapper.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/schemas/knowledge_base.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/schemas/knowledge_base.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/services/access_service.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/services/access_service.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/services/document_service.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/services/document_service.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/services/knowledge_base_service.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/services/knowledge_base_service.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/app/services/user_service.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/app/services/user_service.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/sql/init.sql" beforeDir="false" afterPath="$PROJECT_DIR$/backend/sql/init.sql" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/sql/init_sqlite.sql" beforeDir="false" afterPath="$PROJECT_DIR$/backend/sql/init_sqlite.sql" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/tests/test_knowledge_bases.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/tests/test_knowledge_bases.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backend/tests/test_users.py" beforeDir="false" afterPath="$PROJECT_DIR$/backend/tests/test_users.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/frontend/css/style.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/css/style.css" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/frontend/index.html" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/index.html" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/frontend/js/api.js" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/js/api.js" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/frontend/js/app.js" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/js/app.js" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/frontend/js/docs.js" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/js/docs.js" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/frontend/js/pages.js" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/js/pages.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/js/qa.js" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/js/qa.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/js/permissions.js" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/js/permissions.js" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -21,7 +39,7 @@
     <option name="LAST_RESOLUTION" value="IGNORE" />
   </component>
   <component name="EmbeddingIndexingInfo">
-    <option name="cachedIndexableFilesCount" value="126" />
+    <option name="cachedIndexableFilesCount" value="154" />
   </component>
   <component name="Git.Settings">
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
@@ -45,61 +63,61 @@
   </component>
   <component name="NextEditCompletionFeaturesState">
     <decayedCancelled>
-      <entry key="MS100" value="1.000290073950758" />
-      <entry key="MS500" value="1.3026896952239284" />
-      <entry key="S2" value="3.8586132431499083" />
-      <entry key="S5" value="7.7564557583532245" />
-      <entry key="S10" value="11.093943542194596" />
-      <entry key="S30" value="18.245155981216534" />
-      <entry key="S60" value="23.148727775140838" />
-      <entry key="M2" value="27.541439609349176" />
-      <entry key="M5" value="32.35920999414108" />
-      <entry key="M10" value="34.82485247496423" />
-      <entry key="M15" value="35.99673726174817" />
-      <entry key="M30" value="42.160394284032535" />
-      <entry key="H1" value="64.59424523020465" />
-      <entry key="H2" value="99.50621752425685" />
-      <entry key="H4" value="131.26795185378313" />
-      <entry key="D1" value="181.74213822146203" />
-      <entry key="W1" value="246.74800772252598" />
+      <entry key="MS100" value="1.0000000000000204" />
+      <entry key="MS500" value="1.0030659368804367" />
+      <entry key="S2" value="1.8856798323950714" />
+      <entry key="S5" value="5.403745411683323" />
+      <entry key="S10" value="9.567438955102984" />
+      <entry key="S30" value="18.15022747522523" />
+      <entry key="S60" value="23.7952217814081" />
+      <entry key="M2" value="28.72957732111206" />
+      <entry key="M5" value="33.97618137075839" />
+      <entry key="M10" value="36.61855006987146" />
+      <entry key="M15" value="37.854555127618674" />
+      <entry key="M30" value="44.07735019837277" />
+      <entry key="H1" value="66.53106463322113" />
+      <entry key="H2" value="101.45777839063616" />
+      <entry key="H4" value="133.23606765532512" />
+      <entry key="D1" value="183.7347941810669" />
+      <entry key="W1" value="248.74658515432088" />
     </decayedCancelled>
     <decayedSelected>
       <entry key="MS100" value="0.0" />
       <entry key="MS500" value="0.0" />
       <entry key="S2" value="0.0" />
       <entry key="S5" value="0.0" />
-      <entry key="S10" value="3.29578813110377E-212" />
-      <entry key="S30" value="5.075671926491804E-71" />
-      <entry key="S60" value="1.0158669150851031E-35" />
-      <entry key="M2" value="5.002338128355727E-18" />
-      <entry key="M5" value="2.9166200659879536E-7" />
-      <entry key="M10" value="0.0014400429792509064" />
-      <entry key="M15" value="0.026130371310398883" />
-      <entry key="M30" value="0.49680962709341775" />
-      <entry key="H1" value="2.211730939731691" />
-      <entry key="H2" value="4.6936674209803" />
-      <entry key="H4" value="6.860916347769296" />
-      <entry key="D1" value="9.875625036208747" />
-      <entry key="W1" value="10.812696829541046" />
+      <entry key="S10" value="2.3285365089133377E-212" />
+      <entry key="S30" value="4.520656047241999E-71" />
+      <entry key="S60" value="9.587177705353015E-36" />
+      <entry key="M2" value="4.8595944190568086E-18" />
+      <entry key="M5" value="2.883039891324654E-7" />
+      <entry key="M10" value="0.0014317290938886333" />
+      <entry key="M15" value="0.026029700940744156" />
+      <entry key="M30" value="0.49585169441687893" />
+      <entry key="H1" value="2.2095976159124633" />
+      <entry key="H2" value="4.691403237749542" />
+      <entry key="H4" value="6.859261325777822" />
+      <entry key="D1" value="9.875227955634138" />
+      <entry key="W1" value="10.812634720114447" />
     </decayedSelected>
     <decayedShown>
-      <entry key="MS100" value="0.9662204214480425" />
-      <entry key="MS500" value="1.2943240816972794" />
-      <entry key="S2" value="3.8465736842569727" />
-      <entry key="S5" value="7.74330238862932" />
-      <entry key="S10" value="11.08393632396228" />
-      <entry key="S30" value="18.239603762504547" />
-      <entry key="S60" value="23.145153607520633" />
-      <entry key="M2" value="27.539137684633012" />
-      <entry key="M5" value="32.35796562293542" />
-      <entry key="M10" value="34.82556019294889" />
-      <entry key="M15" value="36.02217759579035" />
-      <entry key="M30" value="42.65493278248286" />
-      <entry key="H1" value="66.8010488157512" />
-      <entry key="H2" value="104.1945445769764" />
-      <entry key="H4" value="138.12491583782395" />
-      <entry key="D1" value="191.61683358765907" />
-      <entry key="W1" value="257.56055580587525" />
+      <entry key="MS100" value="0.6029039138453818" />
+      <entry key="MS500" value="0.9059563131698727" />
+      <entry key="S2" value="1.8282229962192484" />
+      <entry key="S5" value="5.3543158511024505" />
+      <entry key="S10" value="9.532481852588774" />
+      <entry key="S30" value="18.13410138544288" />
+      <entry key="S60" value="23.785988147805497" />
+      <entry key="M2" value="28.72434045728744" />
+      <entry key="M5" value="33.97373381375585" />
+      <entry key="M10" value="36.61864203656976" />
+      <entry key="M15" value="37.87948902399323" />
+      <entry key="M30" value="44.57073060537749" />
+      <entry key="H1" value="68.73563729731565" />
+      <entry key="H2" value="106.1437926407607" />
+      <entry key="H4" value="140.09135196793622" />
+      <entry key="D1" value="193.60908823622154" />
+      <entry key="W1" value="259.55907051938806" />
     </decayedShown>
   </component>
   <component name="ProjectColorInfo">{
@@ -397,7 +415,15 @@
       <option name="project" value="LOCAL" />
       <updated>1795859948968</updated>
     </task>
-    <option name="localTasksCounter" value="27" />
+    <task id="LOCAL-00027" summary="improve UI design">
+      <option name="closed" value="true" />
+      <created>1795941747626</created>
+      <option name="number" value="00027" />
+      <option name="presentableId" value="LOCAL-00027" />
+      <option name="project" value="LOCAL" />
+      <updated>1795941747626</updated>
+    </task>
+    <option name="localTasksCounter" value="28" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -426,7 +452,8 @@
     <MESSAGE value="compelete rag ai question" />
     <MESSAGE value="compelete rag all" />
     <MESSAGE value="improve comment" />
-    <option name="LAST_COMMIT_MESSAGE" value="improve comment" />
+    <MESSAGE value="improve UI design" />
+    <option name="LAST_COMMIT_MESSAGE" value="improve UI design" />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>

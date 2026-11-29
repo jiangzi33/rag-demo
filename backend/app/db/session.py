@@ -38,9 +38,11 @@ def init_db() -> None:
                 raise RuntimeError(f"{table} 表不存在，请先执行: mysql -uroot -p < sql/init.sql") from e
         if not is_sqlite:
             _upgrade_permission_unique_key(conn)
-            for table in ("notifications", "invite_links", "document_chunks", "document_summaries", "comments"):
+            for table in ("notifications", "invite_links", "document_chunks", "document_summaries", "comments", "document_views", "document_edits"):
                 _create_table_if_missing(conn, table)
         _add_column_if_missing(conn, "notifications", "comment_id", "BIGINT UNSIGNED NULL DEFAULT NULL" if not is_sqlite else "INTEGER NULL")
+        if not is_sqlite:  # SQLite 的索引由 init_sqlite.sql 中的 CREATE INDEX IF NOT EXISTS 补齐
+            _add_index_if_missing(conn, "comments", "idx_user_id", "(user_id)")  # “最近评论”按评论人查询
 
 
 def _add_column_if_missing(conn: Connection, table: str, column: str, ddl: str) -> None:
@@ -51,6 +53,13 @@ def _add_column_if_missing(conn: Connection, table: str, column: str, ddl: str) 
         columns = {row[0] for row in conn.execute(text(f"SHOW COLUMNS FROM {table}"))}
     if column not in columns:
         conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+        conn.commit()
+
+
+def _add_index_if_missing(conn: Connection, table: str, name: str, columns: str) -> None:
+    """旧库升级（MySQL）：给已存在的表补充新增的索引。"""
+    if not conn.execute(text(f"SHOW INDEX FROM {table} WHERE Key_name = :name"), {"name": name}).first():
+        conn.exec_driver_sql(f"ALTER TABLE {table} ADD INDEX {name} {columns}")
         conn.commit()
 
 

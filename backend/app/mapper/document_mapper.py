@@ -34,6 +34,25 @@ def select_brief_by_ids(conn: Connection, ids: list[int]) -> list[dict]:
     return [dict(row) for row in conn.execute(text(sql), params).mappings().all()]
 
 
+def select_recent_by_kb_ids(conn: Connection, kb_ids: list[int], per_kb: int) -> list[dict]:
+    """每个知识库最近编辑的 per_kb 篇文档（不含正文），知识库列表卡片展示用。
+    一条 SQL 取完整页：ROW_NUMBER() 按知识库分组、按编辑时间倒序编号（MySQL 8+ / SQLite 3.25+），
+    走 idx_doc_kb_updated (kb_id, updated_at) 索引。"""
+    if not kb_ids or per_kb <= 0:
+        return []
+    params = {f"kb{i}": v for i, v in enumerate(kb_ids)}
+    sql = f"""
+        SELECT {BRIEF_COLUMN_LIST} FROM (
+            SELECT {BRIEF_COLUMN_LIST},
+                   ROW_NUMBER() OVER (PARTITION BY kb_id ORDER BY updated_at DESC, id DESC) AS rn
+            FROM documents WHERE kb_id IN ({', '.join(':' + k for k in params)})
+        ) t
+        WHERE rn <= :per_kb
+        ORDER BY kb_id, updated_at DESC, id DESC
+    """
+    return [dict(row) for row in conn.execute(text(sql), {**params, "per_kb": per_kb}).mappings().all()]
+
+
 def _build_where(kb_id: int, keyword: str | None) -> tuple[str, dict]:
     """
     <where>

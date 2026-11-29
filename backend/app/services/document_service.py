@@ -9,6 +9,7 @@ from app.core.config import settings
 from app.core.exceptions import BizError, ErrorCode
 from app.mapper import document_chunk_mapper as chunk_mapper
 from app.mapper import document_mapper
+from app.mapper import document_activity_mapper as activity_mapper
 from app.mapper import document_summary_mapper as summary_mapper
 from app.mapper import knowledge_base_mapper as kb_mapper
 from app.mapper import comment_mapper, invite_link_mapper, permission_mapper, user_mapper
@@ -19,7 +20,7 @@ from app.models.user import User
 from app.schemas.document import DocumentBriefOut, DocumentIn, DocumentOut
 from app.schemas.user import UserBriefOut
 from app.services import access_service as access
-from app.services import chunk_service
+from app.services import chunk_service, recent_doc_service
 from app.services.access_service import Level
 
 
@@ -79,6 +80,7 @@ def create(conn: Connection, user: User, kb_id: int, data: DocumentIn) -> tuple[
     doc_id = document_mapper.insert(conn, kb_id=kb_id, title=data.title, content=data.content, author_id=user.id)
     doc = document_mapper.select_by_id(conn, doc_id)
     chunk_service.rebuild(conn, doc)  # 与文档同一事务写入切分块，供 RAG 检索
+    recent_doc_service.record_edit(conn, user, doc)  # 新建（含导入）算一次编辑
     kb_mapper.touch(conn, kb_id)
     conn.commit()
     return doc, kb_lvl
@@ -90,6 +92,7 @@ def update(conn: Connection, user: User, kb_id: int, doc_id: int, data: Document
         return doc, lvl  # 内容没变，不刷新最近编辑日期
     document_mapper.update_content(conn, doc.id, data.title, data.content)
     doc = document_mapper.select_by_id(conn, doc.id)
+    recent_doc_service.record_edit(conn, user, doc)
     kb_mapper.touch(conn, kb_id)
     conn.commit()
     return doc, lvl
@@ -103,6 +106,7 @@ def delete(conn: Connection, user: User, kb_id: int, doc_id: int) -> None:
     chunk_mapper.delete_by_doc_id(conn, doc.id)
     summary_mapper.delete_by_doc_id(conn, doc.id)
     comment_mapper.delete_by_doc_id(conn, doc.id)
+    activity_mapper.delete_by_doc_id(conn, doc.id)
     document_mapper.delete_by_id(conn, doc.id)
     kb_mapper.touch(conn, kb_id)
     conn.commit()

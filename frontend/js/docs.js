@@ -610,7 +610,7 @@ const DocOutline = {
 
 // ---------------- 文档正文 ----------------
 const DocReader = {
-  components: { DocBreadcrumb, PermTag, PendingTag, PermissionDrawer, ApplyPermissionDialog, NoAccess, DocSummary, DocComments, DocOutline },
+  components: { HomeIcon, DocBreadcrumb, PermTag, PendingTag, PermissionDrawer, ApplyPermissionDialog, NoAccess, DocSummary, DocComments, DocOutline },
   template: `
   <div class="doc-page">
     <doc-breadcrumb :kb="kb" :current="doc?.title || '文档'" />
@@ -619,25 +619,35 @@ const DocReader = {
       <template v-if="doc">
         <div class="doc-head">
           <h1 class="doc-title">{{ doc.title }}</h1>
-          <div class="doc-actions">
-            <el-button v-if="can('write')" type="primary" @click="$router.push(kbPath + '/docs/' + doc.id + '/edit')">编辑</el-button>
-            <el-button v-if="!empty" :disabled="summarizing" @click="summarizing = true">AI 摘要</el-button>
-            <el-button @click="scrollToComments">评论<template v-if="commentCount"> {{ commentCount }}</template></el-button>
-            <el-dropdown trigger="click" :disabled="exporting" @command="onExport">
-              <el-button :loading="exporting">导出</el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item v-for="f in EXPORT_FORMATS" :key="f.value" :command="f.value">{{ f.label }}</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
-            <el-button v-if="can('manage')" @click="members = true">权限</el-button>
-            <el-button v-if="!can('manage') && doc.pending_permission" disabled>
-              {{ PERMISSION_TYPE_LABEL[doc.pending_permission] }}权限审批中
+          <!-- 操作统一收进“···”菜单，标题区域不被按钮挤压 -->
+          <el-dropdown trigger="click" placement="bottom-end" popper-class="doc-more-menu" @command="onAction">
+            <el-button class="doc-more-btn" :loading="exporting" title="更多操作" aria-label="更多操作">
+              <home-icon v-if="!exporting" name="more" :size="20" />
             </el-button>
-            <el-button v-else-if="!can('manage')" @click="applying = true">申请{{ can('write') ? '管理' : '编辑' }}权限</el-button>
-            <el-button v-if="canDeleteDoc(doc)" type="danger" plain @click="remove">删除</el-button>
-          </div>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item v-if="can('write')" command="edit"><home-icon name="edit" :size="16" />编辑</el-dropdown-item>
+                <el-dropdown-item v-if="!empty" command="summary" :disabled="summarizing"><home-icon name="sparkle" :size="16" />AI 摘要</el-dropdown-item>
+                <el-dropdown-item command="comments">
+                  <home-icon name="comment" :size="16" />评论<span v-if="commentCount" class="doc-more-count">{{ commentCount }}</span>
+                </el-dropdown-item>
+                <el-dropdown-item v-for="(f, i) in EXPORT_FORMATS" :key="f.value" :command="'export:' + f.value" :divided="i === 0"
+                                  :disabled="exporting">
+                  <home-icon name="download" :size="16" />导出为 {{ f.label }}
+                </el-dropdown-item>
+                <el-dropdown-item v-if="can('manage')" command="members" divided><home-icon name="perm" :size="16" />权限管理</el-dropdown-item>
+                <el-dropdown-item v-else-if="doc.pending_permission" disabled divided>
+                  <home-icon name="key" :size="16" />{{ PERMISSION_TYPE_LABEL[doc.pending_permission] }}权限审批中
+                </el-dropdown-item>
+                <el-dropdown-item v-else command="apply" divided>
+                  <home-icon name="key" :size="16" />申请{{ can('write') ? '管理' : '编辑' }}权限
+                </el-dropdown-item>
+                <el-dropdown-item v-if="canDeleteDoc(doc)" command="delete" divided class="danger-item">
+                  <home-icon name="trash" :size="16" />删除
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </div>
         <div class="doc-meta muted">
           <span v-if="doc.author" class="user-cell">
@@ -743,7 +753,7 @@ const DocReader = {
     const load = async () => {
       try {
         kb.value = await api.getKb(kbId)
-        doc.value = await api.getDoc(kbId, docId)
+        doc.value = await api.getDoc(kbId, docId, true)
         loading.value = false
         showChunk()
       } catch (e) {
@@ -756,12 +766,25 @@ const DocReader = {
     const remove = async () => {
       if (await confirmDeleteDoc(kbId, doc.value)) router.replace(kbPath)
     }
+    // “···”菜单
+    const onAction = (cmd) => {
+      if (cmd.startsWith('export:')) return onExport(cmd.slice(7))
+      const actions = {
+        edit: () => router.push(`${kbPath}/docs/${doc.value.id}/edit`),
+        summary: () => { summarizing.value = true },
+        comments: scrollToComments,
+        members: () => { members.value = true },
+        apply: () => { applying.value = true },
+        delete: remove,
+      }
+      actions[cmd]?.()
+    }
 
     onMounted(load)
     return {
       PERMISSION_TYPE_LABEL, EXPORT_FORMATS, exporting, onExport,
       kb, doc, kbId, docId, loading, forbidden, html, empty, kbPath, members, applying, summarizing,
-      can, canDeleteDoc, remove, formatTime, contentEl, chunkNotice, clearChunk, commentsEl, commentCount, scrollToComments, focusComment,
+      can, canDeleteDoc, remove, onAction, formatTime, contentEl, chunkNotice, clearChunk, commentsEl, commentCount, scrollToComments, focusComment,
     }
   },
 }

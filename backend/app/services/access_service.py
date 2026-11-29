@@ -66,6 +66,31 @@ def doc_levels(conn: Connection, user: User, doc_ids: list[int], kb_lvl: Level) 
     return {doc_id: max(kb_lvl, LEVEL_OF[granted[doc_id]]) if doc_id in granted else kb_lvl for doc_id in doc_ids}
 
 
+def levels_for_docs(conn: Connection, user: User, docs: list[dict]) -> dict[int, Level]:
+    """批量计算当前用户对一组文档（可能分属不同知识库）的有效权限，避免 N+1。
+    docs 每项至少含 id / kb_id（如 document_mapper.select_brief_by_ids 的结果）。"""
+    kbs = {kb.id: kb for kb in kb_mapper.select_by_ids(conn, list({d["kb_id"] for d in docs}))}
+    kb_granted = permission_mapper.select_accepted_types(conn, user.id, TargetType.KB, list(kbs))
+    doc_granted = permission_mapper.select_accepted_types(conn, user.id, TargetType.DOC, [d["id"] for d in docs])
+    admin = is_system_admin(user)
+
+    def kb_level(kb_id: int) -> Level:
+        kb = kbs.get(kb_id)
+        if not kb:
+            return Level.NONE
+        if admin or kb.owner_id == user.id:
+            return Level.OWNER
+        return LEVEL_OF[kb_granted[kb_id]] if kb_id in kb_granted else Level.NONE
+
+    levels = {}
+    for d in docs:
+        lvl = kb_level(d["kb_id"])
+        if lvl < Level.MANAGE and d["id"] in doc_granted:
+            lvl = max(lvl, LEVEL_OF[doc_granted[d["id"]]])
+        levels[d["id"]] = lvl
+    return levels
+
+
 def _not_found(what: str) -> BizError:
     return BizError(f"{what}不存在", ErrorCode.NOT_FOUND, 404)
 

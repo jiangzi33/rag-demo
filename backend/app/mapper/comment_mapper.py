@@ -25,6 +25,30 @@ def count_by_doc(conn: Connection, doc_id: int) -> int:
     return conn.execute(text("SELECT COUNT(*) FROM comments WHERE doc_id = :doc_id"), {"doc_id": doc_id}).scalar_one()
 
 
+def count_docs_by_user(conn: Connection, user_id: int) -> int:
+    """用户评论过的文档数（“最近评论”分页用）。"""
+    sql = "SELECT COUNT(DISTINCT doc_id) FROM comments WHERE user_id = :user_id"
+    return conn.execute(text(sql), {"user_id": user_id}).scalar_one()
+
+
+def select_recent_docs_by_user(conn: Connection, user_id: int, offset: int, limit: int) -> list[dict]:
+    """用户评论过的文档，按最近一条评论倒序（id 自增，与评论时间顺序一致）。
+    每篇文档返回：评论数、最早一条的时间，以及最近一条评论的 id / 内容 / 时间。"""
+    sql = """
+        SELECT c.doc_id, c.kb_id, c.id AS comment_id, c.content, c.created_at AS last_at,
+               t.cnt AS count, f.created_at AS first_at
+        FROM (
+            SELECT doc_id, MAX(id) AS max_id, MIN(id) AS min_id, COUNT(*) AS cnt
+            FROM comments WHERE user_id = :user_id GROUP BY doc_id
+        ) t
+        JOIN comments c ON c.id = t.max_id
+        JOIN comments f ON f.id = t.min_id
+        ORDER BY t.max_id DESC LIMIT :limit OFFSET :offset
+    """
+    rows = conn.execute(text(sql), {"user_id": user_id, "limit": limit, "offset": offset}).mappings().all()
+    return [dict(row) for row in rows]
+
+
 # ==================== 新增 insert ====================
 
 def insert(

@@ -36,16 +36,35 @@ def select_by_ids(conn: Connection, ids: list[int]) -> list[KnowledgeBase]:
     return [KnowledgeBase(**row) for row in conn.execute(text(sql), params).mappings().all()]
 
 
-def _build_where(user_id: int | None, keyword: str | None) -> tuple[str, dict]:
+# 按知识库级权限筛选（permission 参数）：拥有者归入 manage；write / read 只含被授权了该权限的（不含拥有者）
+_KB_GRANT = (
+    "id IN (SELECT target_id FROM permissions WHERE user_id = :user_id AND target_type = 'kb' "
+    "AND status = 'accept' AND permission_type = :permission)"
+)
+_PERMISSION_FILTERS = {
+    "manage": f"(owner_id = :user_id OR {_KB_GRANT})",
+    "write": f"(owner_id != :user_id AND {_KB_GRANT})",
+    "read": f"(owner_id != :user_id AND {_KB_GRANT})",
+}
+
+
+def _build_where(user_id: int | None, keyword: str | None, permission: str | None = None) -> tuple[str, dict]:
     """
     user_id 为 None 时查询全部知识库；否则只查用户有权限的：自己是拥有者，或对知识库 / 其中某篇文档有已生效的授权。
+    permission（需要 user_id）：只查我对知识库本身有该权限的（manage 含拥有者），不含只被授权了部分文档的。
     <where>
-      <if test="userId != null"> (owner_id = #{userId} OR id IN (...) OR id IN (...)) </if>
+      <if test="userId != null and permission == null"> (owner_id = #{userId} OR id IN (...) OR id IN (...)) </if>
+      <if test="userId != null and permission != null"> 按 permission 筛选 </if>
       <if test="keyword != null and keyword != ''"> AND name LIKE #{kw} </if>
     </where>
     """
     conditions, params = [], {}
-    if user_id is not None:
+    if user_id is not None and permission is not None:
+        if permission not in _PERMISSION_FILTERS:
+            raise ValueError(f"未知的权限类型：{permission}")
+        conditions.append(_PERMISSION_FILTERS[permission])
+        params.update(user_id=user_id, permission=permission)
+    elif user_id is not None:
         conditions.append("""(
         owner_id = :user_id
         OR id IN (SELECT target_id FROM permissions WHERE user_id = :user_id AND target_type = 'kb' AND status = 'accept')
@@ -61,15 +80,15 @@ def _build_where(user_id: int | None, keyword: str | None) -> tuple[str, dict]:
     return (" WHERE " + " AND ".join(conditions)) if conditions else "", params
 
 
-def count_accessible(conn: Connection, user_id: int | None, keyword: str | None) -> int:
-    where, params = _build_where(user_id, keyword)
+def count_accessible(conn: Connection, user_id: int | None, keyword: str | None, permission: str | None = None) -> int:
+    where, params = _build_where(user_id, keyword, permission)
     return conn.execute(text(f"SELECT COUNT(*) FROM knowledge_bases{where}"), params).scalar_one()
 
 
 def select_accessible_page(
-    conn: Connection, user_id: int | None, keyword: str | None, offset: int, limit: int
+    conn: Connection, user_id: int | None, keyword: str | None, offset: int, limit: int, permission: str | None = None
 ) -> list[KnowledgeBase]:
-    where, params = _build_where(user_id, keyword)
+    where, params = _build_where(user_id, keyword, permission)
     sql = (
         f"SELECT {BASE_COLUMN_LIST} FROM knowledge_bases{where} "
         "ORDER BY updated_at DESC, id DESC LIMIT :limit OFFSET :offset"

@@ -84,18 +84,24 @@ const api = {
     form.append('file', file)
     return http.post('/users/me/avatar', form)
   },
+  // 按用户名前缀联想用户（邀请成员时用）：只返回正常状态的用户，不含自己；失败不弹提示
+  searchUsers: (prefix, limit = 8) => http.get('/users/search', { params: { prefix, limit }, silent: true }),
   adminListUsers: (params) => http.get('/admin/users', { params }),
   adminSetStatus: (id, status) => http.patch(`/admin/users/${id}/status`, { status }),
   adminSetVip: (id, is_vip) => http.patch(`/admin/users/${id}/vip`, { is_vip }),
-  // scope: all-全部知识库（默认） mine-我拥有或被授权的
+  // scope: all-全部知识库（默认） mine-我拥有或被授权的；permission: manage / write / read 按知识库本身的权限筛选（优先于 scope）
   listKbs: (params, config) => http.get('/knowledge-bases', { params, ...config }),
+  // 知识库列表各标签的数量：{ mine, manage, write, read }
+  kbPermissionCounts: (params) => http.get('/knowledge-bases/permission-counts', { params, silent: true }),
   getKb: (id) => http.get(`/knowledge-bases/${id}`),
   createKb: (data) => http.post('/knowledge-bases', data),
   updateKb: (id, data) => http.put(`/knowledge-bases/${id}`, data),
   deleteKb: (id) => http.delete(`/knowledge-bases/${id}`),
   // 文档必须属于某个知识库，所有文档接口都带 kbId
   listDocs: (kbId, params) => http.get(`/knowledge-bases/${kbId}/documents`, { params }),
-  getDoc: (kbId, id) => http.get(`/knowledge-bases/${kbId}/documents/${id}`, { quiet: true }),
+  // recordView：阅读页打开时记入浏览记录（编辑页加载正文不记录）
+  getDoc: (kbId, id, recordView = false) =>
+    http.get(`/knowledge-bases/${kbId}/documents/${id}`, { quiet: true, params: recordView ? { record_view: true } : undefined }),
   createDoc: (kbId, data) => http.post(`/knowledge-bases/${kbId}/documents`, data),
   updateDoc: (kbId, id, data) => http.put(`/knowledge-bases/${kbId}/documents/${id}`, data),
   deleteDoc: (kbId, id) => http.delete(`/knowledge-bases/${kbId}/documents/${id}`),
@@ -139,6 +145,11 @@ const api = {
   listNotifications: (params, config = {}) => http.get('/notifications', { params, ...config }),
   readNotification: (id) => http.post(`/notifications/${id}/read`),
   readAllNotifications: () => http.post('/notifications/read-all'),
+  // 最近文档：type 为 view-浏览 / edit-编辑 / comment-评论，每篇文档一条，按最近一次的时间倒序分页
+  listRecentDocs: (type, params) => http.get('/recent-docs', { params: { type, ...params } }),
+  // 只有浏览 / 编辑记录可以删除和清空（不影响文档本身）；评论记录随文档中的评论变化
+  removeRecentDoc: (type, docId) => http.delete(`/recent-docs/${type}/${docId}`),
+  clearRecentDocs: (type) => http.delete(`/recent-docs/${type}`),
   // 内容检索：按语义相似度检索文档片段；首次调用 Ollama 需加载模型，超时放宽
   search: (data) => http.post('/search', data, { timeout: 60000 }),
 }

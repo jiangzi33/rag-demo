@@ -1,8 +1,8 @@
 const { ref, reactive, onMounted, computed } = Vue
 const { ElMessage, ElMessageBox } = ElementPlus
 
-// 登录 / 注册后的默认落地页
-const HOME_PATH = '/kb'
+// 登录 / 注册后的默认落地页：首页（常用功能 + 最近浏览 + 我的知识库）
+const HOME_PATH = '/home'
 
 const confirmRule = (form, field = 'password') => ({
   validator: (_, value, cb) => (value === form[field] ? cb() : cb(new Error('两次输入的密码不一致'))),
@@ -11,7 +11,7 @@ const confirmRule = (form, field = 'password') => ({
 
 // 登录 / 注册后回到原页面：只允许知识库页面和邀请链接（未登录打开邀请链接时先登录 / 注册），其余一律进入知识库主页
 const safeRedirect = (redirect) =>
-  typeof redirect === 'string' && (redirect.startsWith('/kb') || redirect.startsWith('/invite/')) ? redirect : HOME_PATH
+  typeof redirect === 'string' && (redirect.startsWith('/kb') || redirect.startsWith('/home') || redirect.startsWith('/invite/')) ? redirect : HOME_PATH
 
 // ---------------- 登录 ----------------
 const LoginPage = {
@@ -448,25 +448,39 @@ const confirmDeleteKb = async (kb) => {
 }
 
 // ---------------- 知识库主页 ----------------
+// 知识库列表只展示我有权限的，分 4 个标签（与后端 permission 参数一致）：
+// 所有有权限的（含只被授权了部分文档的）/ 管理（含我拥有的）/ 读 / 写，后三者按知识库本身的权限，互不重叠
+const KB_TABS = [
+  { value: 'mine', label: '所有有权限的', empty: '还没有你有权限的知识库' },
+  { value: 'manage', label: '管理权限', empty: '还没有你可以管理的知识库' },
+  { value: 'read', label: '读权限', empty: '还没有你只有读权限的知识库' },
+  { value: 'write', label: '写权限', empty: '还没有你有写权限的知识库' },
+]
+const KB_TAB = Object.fromEntries(KB_TABS.map((t) => [t.value, t]))
+
 const KbListPage = {
   components: { KbFormDialog, PermTag, PendingTag },
   template: `
   <div class="page">
     <div class="kb-toolbar">
       <h2 class="page-title">知识库</h2>
-      <el-radio-group v-model="query.scope" @change="search">
-        <el-radio-button value="all">全部</el-radio-button>
-        <el-radio-button value="mine">我有权限的</el-radio-button>
-      </el-radio-group>
       <el-input v-model="query.keyword" placeholder="搜索知识库名称" clearable class="kb-search"
                 @keyup.enter="search" @clear="search" />
       <el-button type="primary" @click="openCreate">+ 新建知识库</el-button>
     </div>
 
+    <el-tabs v-model="query.tab" class="kb-tabs" @tab-change="switchTab">
+      <el-tab-pane v-for="t in KB_TABS" :key="t.value" :name="t.value">
+        <template #label>
+          {{ t.label }}<span v-if="counts[t.value] != null" class="kb-tab-count">{{ counts[t.value] }}</span>
+        </template>
+      </el-tab-pane>
+    </el-tabs>
+
     <div v-loading="loading" class="kb-body">
       <el-empty v-if="!loading && !list.length"
-                :description="query.keyword ? '没有匹配的知识库' : query.scope === 'mine' ? '还没有你有权限的知识库' : '还没有知识库'">
-        <el-button v-if="!query.keyword" type="primary" @click="openCreate">创建第一个知识库</el-button>
+                :description="query.keyword ? '没有匹配的知识库' : KB_TAB[query.tab].empty">
+        <el-button v-if="!query.keyword && ['mine', 'manage'].includes(query.tab)" type="primary" @click="openCreate">创建第一个知识库</el-button>
       </el-empty>
       <el-row v-else :gutter="16">
         <el-col v-for="kb in list" :key="kb.id" :xs="24" :sm="12" :lg="8">
@@ -487,6 +501,19 @@ const KbListPage = {
               </el-dropdown>
               </span>
             </div>
+            <!-- 最近编辑的 3 篇文档：有读权限的直接打开，没有的进入知识库（可在列表中申请） -->
+            <ul class="kb-recent">
+              <li v-for="d in kb.recent_docs" :key="d.id" class="kb-recent-doc" :class="{ locked: !hasPerm(d.my_permission, 'read') }"
+                  :title="d.title" @click.stop="openRecentKbDoc(kb, d)">
+                <svg class="kb-recent-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>
+                </svg>
+                <span class="kb-recent-title">{{ d.title }}</span>
+                <span class="kb-recent-time">{{ shortDate(d.updated_at) }}</span>
+              </li>
+              <li v-if="kb.recent_docs && !kb.recent_docs.length" class="kb-recent-empty">还没有文档</li>
+            </ul>
             <div class="muted kb-meta">
               <perm-tag :perm="kb.my_permission" partial="未授权" />
               <pending-tag :perm="kb.pending_permission" />
@@ -500,21 +527,34 @@ const KbListPage = {
     <el-pagination v-if="total > query.size" class="pager" background layout="total, prev, pager, next"
       :total="total" v-model:current-page="query.page" :page-size="query.size" @current-change="load" />
 
-    <kb-form-dialog v-model="dialog.visible" :kb="dialog.kb" @saved="load" />
+    <kb-form-dialog v-model="dialog.visible" :kb="dialog.kb" @saved="reload" />
   </div>`,
   setup() {
     const router = VueRouter.useRouter()
+    const route = VueRouter.useRoute()
     const loading = ref(false)
     const list = ref([])
     const total = ref(0)
-    const query = reactive({ page: 1, size: 12, keyword: '', scope: 'all' })
+    // 当前标签记在地址栏（?tab=manage），刷新后保持
+    const query = reactive({ page: 1, size: 12, keyword: '', tab: KB_TAB[route.query.tab] ? route.query.tab : 'mine' })
+    const counts = reactive({})
     const dialog = reactive({ visible: false, kb: null })
 
+    // 各标签的数量（随关键词变化）；失败不影响列表
+    const loadCounts = async () => {
+      try {
+        Object.assign(counts, await api.kbPermissionCounts({ keyword: query.keyword || undefined }))
+      } catch { /* 忽略 */ }
+    }
     const load = async () => {
       loading.value = true
+      const tab = query.tab
       try {
-        const params = { page: query.page, size: query.size, keyword: query.keyword || undefined, scope: query.scope }
+        const filter = tab === 'mine' ? { scope: 'mine' } : { permission: tab }
+        // recent_docs：每个知识库附带最近编辑的 3 篇文档标题
+        const params = { page: query.page, size: query.size, keyword: query.keyword || undefined, recent_docs: 3, ...filter }
         const data = await api.listKbs(params)
+        if (tab !== query.tab) return // 加载期间切换了标签，丢弃旧结果
         // 删除最后一页的最后一条后回退一页
         if (!data.items.length && query.page > 1) {
           query.page -= 1
@@ -523,20 +563,33 @@ const KbListPage = {
         list.value = data.items
         total.value = data.total
       } finally {
-        loading.value = false
+        if (tab === query.tab) loading.value = false
       }
     }
-    const search = () => { query.page = 1; load() }
+    const search = () => { query.page = 1; load(); loadCounts() }
+    const switchTab = () => {
+      router.replace({ query: { ...route.query, tab: query.tab } })
+      query.page = 1
+      list.value = []
+      load()
+    }
+    // 新建 / 编辑 / 删除后刷新列表和数量
+    const reload = () => { load(); loadCounts() }
 
     const openCreate = () => Object.assign(dialog, { visible: true, kb: null })
+    // 今年的只显示月-日，往年的带上年份
+    const thisYear = String(new Date().getFullYear())
+    const shortDate = (s) => { const t = formatTime(s); return t.startsWith(thisYear) ? t.slice(5, 10) : t.slice(0, 10) }
+    const openRecentKbDoc = (kb, d) =>
+      router.push(hasPerm(d.my_permission, 'read') ? `/kb/${kb.id}/docs/${d.id}` : `/kb/${kb.id}`)
     const onCommand = async (cmd, kb) => {
       if (cmd === 'detail') router.push('/kb/' + kb.id)
       else if (cmd === 'edit') Object.assign(dialog, { visible: true, kb })
-      else if (cmd === 'delete' && (await confirmDeleteKb(kb))) load()
+      else if (cmd === 'delete' && (await confirmDeleteKb(kb))) reload()
     }
 
-    onMounted(load)
-    return { loading, list, total, query, dialog, load, search, openCreate, onCommand, formatTime, hasPerm }
+    onMounted(reload)
+    return { KB_TABS, KB_TAB, loading, list, total, query, counts, dialog, load, search, switchTab, reload, openCreate, openRecentKbDoc, shortDate, onCommand, formatTime, hasPerm }
   },
 }
 

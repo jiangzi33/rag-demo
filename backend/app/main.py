@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 
-from app.api import admin, auth, comments, documents, knowledge_bases, notifications, permissions, qa, search, users
+from app.api import admin, auth, comments, documents, knowledge_bases, notifications, permissions, qa, recent_docs, search, users
 from app.core.config import settings
 from app.core.exceptions import register_exception_handlers
 from app.db.session import init_db
@@ -40,6 +40,7 @@ api.include_router(documents.router)
 api.include_router(comments.router)
 api.include_router(permissions.router)
 api.include_router(notifications.router)
+api.include_router(recent_docs.router)
 api.include_router(search.router)
 api.include_router(qa.router)
 app.include_router(api)

@@ -3,10 +3,13 @@ const Layout = {
   template: `
   <el-container class="layout">
     <el-header class="header">
-      <!-- 品牌即“知识库”入口，菜单中不再重复 -->
-      <div class="brand" :class="{ active: inKb }" @click="$router.push(HOME_PATH)">📚 知识库</div>
+      <!-- 品牌即首页入口 -->
+      <div class="brand" @click="$router.push(HOME_PATH)">📚 知识库</div>
       <el-menu mode="horizontal" :ellipsis="false" router :default-active="activeMenu" class="nav">
+        <el-menu-item index="/home">首页</el-menu-item>
+        <el-menu-item index="/kb">知识库</el-menu-item>
         <el-menu-item index="/search">内容检索</el-menu-item>
+        <el-menu-item index="/history">最近文档</el-menu-item>
         <el-menu-item index="/permissions">
           <el-badge :value="permissionBadge.count" :hidden="!permissionBadge.count" :max="99" class="menu-badge">权限中心</el-badge>
         </el-menu-item>
@@ -43,9 +46,8 @@ const Layout = {
   setup() {
     const router = VueRouter.useRouter()
     const route = VueRouter.useRoute()
-    // 知识库及其详情 / 文档页高亮品牌入口
-    const inKb = computed(() => route.path.startsWith('/kb'))
-    const activeMenu = computed(() => route.path)
+    // 知识库详情 / 文档页也高亮“知识库”菜单
+    const activeMenu = computed(() => (route.path.startsWith('/kb') ? '/kb' : route.path))
     const onCommand = (cmd) => {
       if (cmd === 'logout') {
         stopNotificationPolling()
@@ -53,7 +55,7 @@ const Layout = {
         router.replace('/login')
       }
     }
-    return { auth, route, inKb, activeMenu, onCommand, HOME_PATH, permissionBadge }
+    return { auth, route, activeMenu, onCommand, HOME_PATH, permissionBadge }
   },
 }
 
@@ -67,6 +69,7 @@ const router = VueRouter.createRouter({
       component: Layout,
       redirect: HOME_PATH,
       children: [
+        { path: 'home', component: HomePage, meta: { auth: true } },
         { path: 'kb', component: KbListPage, meta: { auth: true } },
         { path: 'kb/:kbId(\\d+)', component: KbDetailPage, meta: { auth: true } },
         // 文档路由全部嵌在知识库路径下，没有独立的 /docs 入口
@@ -82,6 +85,7 @@ const router = VueRouter.createRouter({
         { path: 'permissions', component: PermissionCenterPage, meta: { auth: true } },
         { path: 'invite/:token', component: InviteLinkPage, meta: { auth: true } },
         { path: 'notifications', component: NotificationsPage, meta: { auth: true } },
+        { path: 'history', component: HistoryPage, meta: { auth: true } },
         { path: 'profile', component: ProfilePage, meta: { auth: true } },
         { path: 'admin/users', component: AdminUsersPage, meta: { auth: true, admin: true } },
       ],

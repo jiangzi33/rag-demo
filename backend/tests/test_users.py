@@ -139,3 +139,42 @@ def test_mapper_delete_and_whitelist(client):
 def test_frontend_served(client):
     r = client.get("/")
     assert r.status_code == 200 and '<div id="app">' in r.text
+
+
+def test_search_users_by_prefix(client):
+    from app.db.session import engine
+    from sqlalchemy import text
+
+    def reg(username):
+        r = client.post("/api/auth/register", json={"username": username, "email": f"{username}@pfx.com", "password": "abc12345"})
+        assert r.status_code == 200, r.text
+        return r.json()["data"]
+
+    me = reg("pfxme")
+    h = {"Authorization": f"Bearer {me['access_token']}"}
+    for name in ("pfxalice", "pfxalbert", "pfxbob", "pfx_under", "xpfxalice"):
+        reg(name)
+    disabled = reg("pfxaldis")["user"]["id"]
+    with engine.connect() as conn:
+        conn.execute(text("UPDATE users SET status = 0 WHERE id = :id"), {"id": disabled})
+        conn.commit()
+
+    def search(prefix, **params):
+        r = client.get("/api/users/search", headers=h, params={"prefix": prefix, **params})
+        assert r.status_code == 200, r.text
+        return [u["username"] for u in r.json()["data"]]
+
+    # 前缀匹配、按用户名排序；不含中间包含的（xpfxalice）、禁用的、自己
+    assert search("pfxal") == ["pfxalbert", "pfxalice"]
+    assert search("PFXAL") == ["pfxalbert", "pfxalice"]  # 大小写不敏感（MySQL 排序规则 / SQLite LIKE 一致）
+    assert "pfxme" not in search("pfx")
+    assert search("pfx", limit=2) == ["pfx_under", "pfxalbert"]
+    # 通配符按普通字符匹配
+    assert search("pfx_") == ["pfx_under"]
+    assert search("%") == []
+    # 返回简要信息，不含邮箱等
+    r = client.get("/api/users/search", headers=h, params={"prefix": "pfxbob"}).json()["data"][0]
+    assert set(r) == {"id", "username", "nickname", "avatar"}
+    # 参数校验 / 需要登录
+    assert client.get("/api/users/search", headers=h, params={"prefix": ""}).status_code == 422
+    assert client.get("/api/users/search", params={"prefix": "pfx"}).status_code == 401

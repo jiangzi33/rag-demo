@@ -32,6 +32,14 @@ class OwnerTransferIn(BaseModel):
 
 # ---------- 响应体 ----------
 
+class KbRecentDocOut(BaseModel):
+    """知识库卡片上展示的最近编辑文档"""
+    id: int
+    title: str
+    updated_at: datetime
+    my_permission: str | None = None  # 当前用户对该文档的有效权限，无读权限时前端不提供直接打开
+
+
 class KnowledgeBaseOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -44,3 +52,4 @@ class KnowledgeBaseOut(BaseModel):
     pending_permission: str | None = None  # 当前用户对知识库待审批的申请：read / write / manage
     created_at: datetime
     updated_at: datetime
+    recent_docs: list[KbRecentDocOut] | None = None  # 最近编辑的文档，仅列表接口传 recent_docs 时返回

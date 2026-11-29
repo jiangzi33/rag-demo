@@ -89,3 +89,96 @@ def test_knowledge_base_flow(client, monkeypatch):
 
     assert client.delete(url, headers=h2).status_code == 200
     assert client.get(url, headers=h2).status_code == 404
+
+
+def test_list_by_permission(client):
+    """知识库列表按权限分标签：mine-所有有权限的；manage（含拥有者）/ write / read 按知识库级权限，互不重叠。"""
+    ho, _ = login(client, "pfowner")
+    hu, _ = login(client, "pfuser")
+
+    def kb(h, name):
+        return client.post("/api/knowledge-bases", headers=h, json={"name": name}).json()["data"]["id"]
+
+    def grant(target_type, target_id, perm):
+        inv = {"username": "pfuser", "target_type": target_type, "target_id": target_id, "permission_type": perm}
+        r = client.post("/api/permissions/invitations", headers=ho, json=inv)
+        assert r.status_code == 200, r.text
+        assert client.post(f"/api/permissions/{r.json()['data']['id']}/accept", headers=hu).status_code == 200
+
+    mine = kb(hu, "pf-自己的")
+    k_manage, k_write, k_read, k_doc, k_none, k_pending = (
+        kb(ho, n) for n in ("pf-管理", "pf-写", "pf-读", "pf-文档", "pf-无关", "pf-待处理")
+    )
+    grant("kb", k_manage, "manage")
+    grant("kb", k_write, "write")
+    grant("kb", k_read, "read")
+    doc_id = client.post(f"/api/knowledge-bases/{k_doc}/documents", headers=ho, json={"title": "d", "content": ""}).json()["data"]["id"]
+    grant("doc", doc_id, "write")  # 只被授权了其中一篇文档
+    inv = {"username": "pfuser", "target_type": "kb", "target_id": k_pending, "permission_type": "read"}
+    assert client.post("/api/permissions/invitations", headers=ho, json=inv).status_code == 200  # 未接受
+
+    def ids(**params):
+        r = client.get("/api/knowledge-bases", headers=hu, params={"size": 100, "keyword": "pf-", **params})
+        assert r.status_code == 200, r.text
+        return {k["id"] for k in r.json()["data"]["items"]}
+
+    assert ids(scope="mine") == {mine, k_manage, k_write, k_read, k_doc}
+    assert ids(permission="manage") == {mine, k_manage}
+    assert ids(permission="write") == {k_write}
+    assert ids(permission="read") == {k_read}
+    assert ids(permission="read", scope="all") == {k_read}  # permission 优先于 scope
+    assert ids(permission="manage", keyword="pf-自己") == {mine}
+
+    r = client.get("/api/knowledge-bases/permission-counts", headers=hu, params={"keyword": "pf-"})
+    assert r.json()["data"] == {"mine": 5, "manage": 2, "write": 1, "read": 1}
+    assert client.get("/api/knowledge-bases", headers=hu, params={"permission": "owner"}).status_code == 422
+
+    # 权限调整后随之变化
+    perm_id = next(p["id"] for p in client.get("/api/permissions", headers=ho, params={"target_type": "kb", "target_id": k_read}).json()["data"]
+                   if p["status"] == "accept")
+    assert client.patch(f"/api/permissions/{perm_id}", headers=ho, json={"permission_type": "write"}).status_code == 200
+    assert ids(permission="write") == {k_write, k_read} and ids(permission="read") == set()
+
+
+def test_list_with_recent_docs(client):
+    """知识库列表附带每个知识库最近编辑的 3 篇文档（标题对所有人可见，附带当前用户对文档的权限）。"""
+    from sqlalchemy import text
+
+    from app.db.session import engine
+
+    ho, _ = login(client, "rdowner")
+    hu, _ = login(client, "rduser")
+    k1 = client.post("/api/knowledge-bases", headers=ho, json={"name": "rd-多文档"}).json()["data"]["id"]
+    k2 = client.post("/api/knowledge-bases", headers=ho, json={"name": "rd-空库"}).json()["data"]["id"]
+    base = f"/api/knowledge-bases/{k1}/documents"
+    ids = [client.post(base, headers=ho, json={"title": f"文档{i}", "content": ""}).json()["data"]["id"] for i in range(5)]
+    with engine.connect() as conn:  # 指定编辑时间：文档3 最新，其次 文档1、文档4
+        for doc_id, ts in zip(ids, ["2026-01-01", "2026-01-04", "2026-01-02", "2026-01-05", "2026-01-03"]):
+            conn.execute(text("UPDATE documents SET updated_at = :ts WHERE id = :id"), {"ts": f"{ts} 00:00:00", "id": doc_id})
+        conn.commit()
+    # 对 文档1 单独授权读
+    inv = {"username": "rduser", "target_type": "doc", "target_id": ids[1], "permission_type": "read"}
+    pid = client.post("/api/permissions/invitations", headers=ho, json=inv).json()["data"]["id"]
+    assert client.post(f"/api/permissions/{pid}/accept", headers=hu).status_code == 200
+
+    def kbs(h, **params):
+        r = client.get("/api/knowledge-bases", headers=h, params={"keyword": "rd-", "size": 100, **params})
+        assert r.status_code == 200, r.text
+        return {k["id"]: k for k in r.json()["data"]["items"]}
+
+    owner_view = kbs(ho, recent_docs=3)
+    assert [d["title"] for d in owner_view[k1]["recent_docs"]] == ["文档3", "文档1", "文档4"]
+    assert all(d["my_permission"] == "owner" for d in owner_view[k1]["recent_docs"])
+    assert owner_view[k2]["recent_docs"] == []
+
+    user_view = kbs(hu, recent_docs=3)  # 默认 scope=all：没有权限也能看到标题
+    assert [(d["title"], d["my_permission"]) for d in user_view[k1]["recent_docs"]] == [
+        ("文档3", None), ("文档1", "read"), ("文档4", None)
+    ]
+    assert kbs(ho)[k1]["recent_docs"] is None  # 不传不附带
+    assert [d["title"] for d in kbs(ho, recent_docs=1)[k1]["recent_docs"]] == ["文档3"]
+    assert client.get("/api/knowledge-bases", headers=ho, params={"recent_docs": 6}).status_code == 422
+
+    # 编辑后排到最前
+    assert client.put(f"{base}/{ids[0]}", headers=ho, json={"title": "文档0-改", "content": "<p>x</p>"}).status_code == 200
+    assert kbs(ho, recent_docs=3)[k1]["recent_docs"][0]["title"] == "文档0-改"

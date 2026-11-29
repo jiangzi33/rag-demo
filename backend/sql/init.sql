@@ -167,7 +167,44 @@ CREATE TABLE IF NOT EXISTS comments
     created_at       DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '评论时间',
     PRIMARY KEY (id),
     KEY idx_doc_root (doc_id, root_id),
-    KEY idx_kb_id (kb_id)
+    KEY idx_kb_id (kb_id),
+    KEY idx_user_id (user_id)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci COMMENT ='文档评论表（顶层评论 + 楼中楼回复，支持划词评论）';
+
+CREATE TABLE IF NOT EXISTS document_views
+(
+    id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    user_id         BIGINT UNSIGNED NOT NULL COMMENT '浏览人，关联 users.id',
+    doc_id          BIGINT UNSIGNED NOT NULL COMMENT '浏览的文档，关联 documents.id',
+    kb_id           BIGINT UNSIGNED NOT NULL COMMENT '文档所在知识库（冗余，删除知识库时级联删除），关联 knowledge_bases.id',
+    view_count      INT UNSIGNED    NOT NULL DEFAULT 1 COMMENT '累计浏览次数',
+    first_viewed_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '首次浏览时间',
+    last_viewed_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '最近一次浏览时间（列表按它倒序）',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_user_doc (user_id, doc_id),
+    KEY idx_user_last (user_id, last_viewed_at),
+    KEY idx_doc_id (doc_id),
+    KEY idx_kb_id (kb_id)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='文档浏览记录表（每人每篇文档一条，重复浏览累加次数并刷新时间）';
+
+CREATE TABLE IF NOT EXISTS document_edits
+(
+    id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    user_id         BIGINT UNSIGNED NOT NULL COMMENT '编辑人，关联 users.id',
+    doc_id          BIGINT UNSIGNED NOT NULL COMMENT '编辑的文档，关联 documents.id',
+    kb_id           BIGINT UNSIGNED NOT NULL COMMENT '文档所在知识库（冗余，删除知识库时级联删除），关联 knowledge_bases.id',
+    edit_count      INT UNSIGNED    NOT NULL DEFAULT 1 COMMENT '累计编辑次数（新建 / 导入算一次，之后每次保存且内容有变化算一次）',
+    first_edited_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '首次编辑时间',
+    last_edited_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '最近一次编辑时间（列表按它倒序）',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_user_doc (user_id, doc_id),
+    KEY idx_user_last (user_id, last_edited_at),
+    KEY idx_doc_id (doc_id),
+    KEY idx_kb_id (kb_id)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci COMMENT ='文档编辑记录表（每人每篇文档一条，重复编辑累加次数并刷新时间）';

@@ -138,3 +138,37 @@ CREATE TABLE IF NOT EXISTS comments
 
 CREATE INDEX IF NOT EXISTS idx_comment_doc ON comments (doc_id, root_id);
 CREATE INDEX IF NOT EXISTS idx_comment_kb ON comments (kb_id);
+
+CREATE TABLE IF NOT EXISTS document_views
+(
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id         INTEGER  NOT NULL,
+    doc_id          INTEGER  NOT NULL,
+    kb_id           INTEGER  NOT NULL,
+    view_count      INTEGER  NOT NULL DEFAULT 1,
+    first_viewed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_viewed_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (user_id, doc_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_view_user_last ON document_views (user_id, last_viewed_at);
+CREATE INDEX IF NOT EXISTS idx_view_doc ON document_views (doc_id);
+CREATE INDEX IF NOT EXISTS idx_view_kb ON document_views (kb_id);
+
+CREATE TABLE IF NOT EXISTS document_edits
+(
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id         INTEGER  NOT NULL,
+    doc_id          INTEGER  NOT NULL,
+    kb_id           INTEGER  NOT NULL,
+    edit_count      INTEGER  NOT NULL DEFAULT 1,
+    first_edited_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_edited_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (user_id, doc_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_edit_user_last ON document_edits (user_id, last_edited_at);
+CREATE INDEX IF NOT EXISTS idx_edit_doc ON document_edits (doc_id);
+CREATE INDEX IF NOT EXISTS idx_edit_kb ON document_edits (kb_id);
+
+CREATE INDEX IF NOT EXISTS idx_comment_user ON comments (user_id);
